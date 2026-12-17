@@ -41,7 +41,7 @@ Without these settings and comments, the output is the same as Prettier's.
 **2.** Paste:
 
 ```text
-Give me prettier/prettier with this exact mod: https://github.com/modjolt/prettier-keep-my-code/tree/aaffa30b0c0fed79877433438a22e309e63e670a/keep-my-code and nothing else. Use ModJolt from its Claude Code plugin; if ModJolt is not installed, stop and ask me to run /plugin install modjolt --marketplace modjolt/modjolt first. Use a fresh copy of the Prettier version the mod names. Before the install, run modjolt config install "corepack yarn install --immutable --mode=skip-build" in that copy, and set the build command with modjolt config build to exactly this: node scripts/build/build.js --no-minify && rm -rf "$MODJOLT_BUILD/prettier" && cp -R dist/prettier "$MODJOLT_BUILD/prettier" (the checks need the built files). Show me what the mod changes and stop for my own approval before any third-party code runs. Then open the working app.
+Give me prettier/prettier with this exact mod: https://github.com/modjolt/prettier-keep-my-code/tree/aaffa30b0c0fed79877433438a22e309e63e670a/keep-my-code and nothing else. Use ModJolt from its Claude Code plugin; if ModJolt is not installed, stop and ask me to run /plugin install modjolt --marketplace modjolt/modjolt first. Use a fresh copy of the Prettier version the mod names. Show me what the mod changes and stop for my own approval before any third-party code runs. Then open the working app.
 ```
 
 Nothing from the mod runs until you approve it in your own terminal. The link is pinned to commit `aaffa30b0c0fed79877433438a22e309e63e670a`.
