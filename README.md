@@ -41,7 +41,7 @@ Without these settings and comments, the output is the same as Prettier's.
 **2.** Paste:
 
 ```text
-Give me prettier/prettier with this exact mod: https://github.com/modjolt/prettier-keep-my-code/tree/aaffa30b0c0fed79877433438a22e309e63e670a/keep-my-code and nothing else. Use ModJolt from its Claude Code plugin; if ModJolt is not installed, stop and ask me to run /plugin install modjolt --marketplace modjolt/modjolt first. Use a fresh copy of the Prettier version the mod names. Show me what the mod changes and stop for my own approval before any third-party code runs. Then open the working app.
+Give me prettier/prettier with this exact mod: https://github.com/modjolt/prettier-keep-my-code/tree/aaffa30b0c0fed79877433438a22e309e63e670a/keep-my-code and nothing else. Use ModJolt from its Claude Code plugin; if ModJolt is not installed, stop and ask me to run /plugin install modjolt --marketplace modjolt/modjolt first. Use a fresh copy of the Prettier version the mod names. Before the install, run corepack enable yarn if yarn is missing, then run modjolt config install "yarn install --immutable" in that copy, and set the build command with modjolt config build to exactly this: node scripts/build/build.js --no-minify && rm -rf "$MODJOLT_BUILD/prettier" && cp -R dist/prettier "$MODJOLT_BUILD/prettier" (the checks need the built files). Show me what the mod changes and stop for my own approval before any third-party code runs. Then open the working app.
 ```
 
 Nothing from the mod runs until you approve it in your own terminal. The link is pinned to commit `aaffa30b0c0fed79877433438a22e309e63e670a`.
@@ -98,7 +98,7 @@ The result is `dist/prettier`.
 | macOS | Native. | 2026-12-17, on a Mac, with ModJolt 0.4.0-rc.6. Code: Prettier 3.10.3, mod tree `aaffa30b0c0fed79877433438a22e309e63e670a`. Evidence: `keep-my-code/images/keep-my-code.gif` in that tree. Checks: `chains`, `destructuring`, `void-tags`, `ranges`, `boundaries` and `unchanged`. |
 | Linux | The app can run on Linux. | Not recorded. |
 
-Checked with Node.js 22. The build makes the prettier package in about 10 seconds. The checks need no browser.
+Checked with Node.js 22. Node.js 22, with yarn turned on (corepack enable). The build makes the prettier package in about 10 seconds. The checks need no browser.
 
 ## Licence
 
