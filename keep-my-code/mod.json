@@ -1,0 +1,193 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "keep-my-code",
+  "title": "Options to keep the way code is written: multi-line method chains and…",
+  "author": "ModJolt",
+  "app": "prettier/prettier",
+  "upstream": "https://github.com/prettier/prettier",
+  "base": {
+    "ref": "3.10.3",
+    "sha": "1e091656dc8fc802b8b555db8ce891fbdc130bca"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "chains",
+      "run": "node \"$MODJOLT_CHECKS/keep.mjs\" chains",
+      "timeout": 300
+    },
+    {
+      "name": "destructuring",
+      "run": "node \"$MODJOLT_CHECKS/keep.mjs\" destructuring",
+      "timeout": 300
+    },
+    {
+      "name": "void-tags",
+      "run": "node \"$MODJOLT_CHECKS/keep.mjs\" void-tags",
+      "timeout": 300
+    },
+    {
+      "name": "ranges",
+      "run": "node \"$MODJOLT_CHECKS/keep.mjs\" ranges",
+      "timeout": 300
+    },
+    {
+      "name": "boundaries",
+      "run": "node \"$MODJOLT_CHECKS/keep.mjs\" boundaries",
+      "timeout": 300
+    },
+    {
+      "name": "unchanged",
+      "run": "node \"$MODJOLT_CHECKS/keep.mjs\" unchanged",
+      "timeout": 300
+    }
+  ],
+  "files": [
+    "docs/ignore.md",
+    "docs/options.md",
+    "src/common/common-options.evaluate.js",
+    "src/index.d.ts",
+    "src/language-css/print/sequence.js",
+    "src/language-html/options.js",
+    "src/language-html/print-preprocess.js",
+    "src/language-html/print/tag.js",
+    "src/language-js/options.js",
+    "src/language-js/print/array.js",
+    "src/language-js/print/class-body.js",
+    "src/language-js/print/function-parameters.js",
+    "src/language-js/print/ignored-range.js",
+    "src/language-js/print/member-chain.js",
+    "src/language-js/print/member.js",
+    "src/language-js/print/object.js",
+    "src/language-js/print/statement-sequence.js",
+    "src/language-js/print/switch-statement.js",
+    "src/language-js/utilities/should-keep-newline-before-property.js",
+    "tests/format/html/ignore-range/__snapshots__/format.test.js.snap",
+    "tests/format/html/ignore-range/format.test.js",
+    "tests/format/html/ignore-range/range.html",
+    "tests/format/html/void-tag-slash/__snapshots__/format.test.js.snap",
+    "tests/format/html/void-tag-slash/format.test.js",
+    "tests/format/html/void-tag-slash/void.html",
+    "tests/format/js/destructuring-wrap/__snapshots__/format.test.js.snap",
+    "tests/format/js/destructuring-wrap/format.test.js",
+    "tests/format/js/destructuring-wrap/patterns.js",
+    "tests/format/js/method-chain-wrap/__snapshots__/format.test.js.snap",
+    "tests/format/js/method-chain-wrap/chains.js",
+    "tests/format/js/method-chain-wrap/format.test.js",
+    "tests/format/scss/ignore-range/__snapshots__/format.test.js.snap",
+    "tests/format/scss/ignore-range/format.test.js",
+    "tests/format/scss/ignore-range/range.scss",
+    "tests/format/typescript/destructuring-wrap/__snapshots__/format.test.js.snap",
+    "tests/format/typescript/destructuring-wrap/decorators.ts",
+    "tests/format/typescript/destructuring-wrap/format.test.js",
+    "tests/format/typescript/ignore-range/__snapshots__/format.test.js.snap",
+    "tests/format/typescript/ignore-range/boundaries.ts",
+    "tests/format/typescript/ignore-range/format.test.js",
+    "tests/format/typescript/ignore-range/range.ts",
+    "tests/format/vue/void-tag-slash/__snapshots__/format.test.js.snap",
+    "tests/format/vue/void-tag-slash/format.test.js",
+    "tests/format/vue/void-tag-slash/void.vue",
+    "tests/integration/__tests__/__snapshots__/early-exit.js.snap",
+    "tests/integration/__tests__/__snapshots__/help-options.js.snap",
+    "tests/integration/__tests__/__snapshots__/plugin-options-string.js.snap",
+    "tests/integration/__tests__/__snapshots__/plugin-options.js.snap",
+    "tests/integration/__tests__/__snapshots__/schema.js.snap",
+    "tests/integration/__tests__/__snapshots__/support-info.js.snap"
+  ],
+  "guards": [
+    "unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "chains",
+      "destructuring",
+      "void-tags",
+      "ranges",
+      "boundaries"
+    ],
+    "guards": [
+      "unchanged"
+    ],
+    "on": {
+      "version": "3.10.3",
+      "commit": "1e091656dc8fc802b8b555db8ce891fbdc130bca",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "22.22.1",
+      "date": "2026-12-17"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "3.10.3",
+      "commit": "1e091656dc8fc802b8b555db8ce891fbdc130bca",
+      "content": "a7b1f264f3f71f3e38dfc8290ec1326fc31de072003517057d40f33f0c142d05",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "chains",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "destructuring",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "void-tags",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "ranges",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "boundaries",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-17",
+      "exact": true
+    },
+    "appTests": "run by the author with this mod (`modjolt test`): no new failures among the tests that ran. This is a partial answer: the app's own tests already fail on the untouched version here (2 failing line(s), exit 1), so some of them may have stopped early o"
+  },
+  "setup": {
+    "install": "corepack yarn install --immutable --mode=skip-build",
+    "test": "node node_modules/jest/bin/jest.js --silent --testPathIgnorePatterns long-chain",
+    "hints": [
+      "package.json has a build script (node ./scripts/build/build.js). If the app must be built before it runs: modjolt config build \"npm run build\""
+    ],
+    "run": "node {copy}/bin/prettier.cjs",
+    "build": "node scripts/build/build.js --no-minify && rm -rf \"$MODJOLT_BUILD/prettier\" && cp -R dist/prettier \"$MODJOLT_BUILD/prettier\""
+  },
+  "hash": "a7b1f264f3f71f3e38dfc8290ec1326fc31de072003517057d40f33f0c142d05",
+  "listing": {
+    "description": "Options to keep the way code is written: multi-line method chains and…, for prettier/prettier 3.10.3. Community mod by ModJolt. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "prettier-mod",
+      "prettier",
+      "typescript",
+      "cli"
+    ]
+  }
+}

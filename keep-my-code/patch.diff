@@ -1,0 +1,3036 @@
+diff --git a/docs/ignore.md b/docs/ignore.md
+index 82b986a17208c5a8171446766cea3d79d7c1adae..0398c55fa5c0bc3c20dc85deacb157e6c1224d5b 100644
+--- a/docs/ignore.md
++++ b/docs/ignore.md
+@@ -147,6 +147,20 @@ This type of ignore is only allowed to be used in top-level and aimed to disable
+ 
+ **Important:** You must have a blank line before `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->` for Prettier to recognize the comments.
+ 
++## Ranges in JavaScript, CSS and HTML
++
++Everything from `prettier-ignore-start` to `prettier-ignore-end` stays as it is. Both comments must be between the same siblings: statements, class members, properties, array elements, `case` clauses, CSS rules and declarations, or HTML nodes.
++
++<!-- prettier-ignore -->
++```js
++// prettier-ignore-start
++const identity = [1, 0,
++                  0, 1];
++const   mirror = [-1, 0,
++                   0, 1];
++// prettier-ignore-end
++```
++
+ ## YAML
+ 
+ To ignore a part of a YAML file, `# prettier-ignore` should be placed on the line immediately above the ignored node:
+diff --git a/docs/options.md b/docs/options.md
+index 7950438be4c1b5aebd553ac718702626994ded66..d57c8f5e98c108d5d70b3657e6409fa9d2458b7f 100644
+--- a/docs/options.md
++++ b/docs/options.md
+@@ -184,6 +184,45 @@ Valid options:
+ | ------------ | ---------------------------------------------------- | ---------------------------------------------------- |
+ | `"preserve"` | <code>--object-wrap \<preserve&#124;collapse></code> | <code>objectWrap: "\<preserve&#124;collapse>"</code> |
+ 
++## Destructuring Wrap
++
++Configure how Prettier wraps object destructuring patterns when they could fit on one line.
++
++Valid options:
++
++- `"collapse"` - Fit to a single line when possible.
++- `"preserve"` - Keep as multi-line, if there is a newline between the opening brace and first property.
++
++| Default      | CLI Override                                                | API Override                                                |
++| ------------ | ----------------------------------------------------------- | ----------------------------------------------------------- |
++| `"collapse"` | <code>--destructuring-wrap \<collapse&#124;preserve></code> | <code>destructuringWrap: "\<collapse&#124;preserve>"</code> |
++
++## Method Chain Wrap
++
++Configure how Prettier wraps chains of method calls.
++
++Valid options:
++
++- `"auto"` - Decide by the number of calls, their arguments and the print width.
++- `"preserve"` - Keep as multi-line, if there is a newline before one of the calls.
++
++| Default  | CLI Override                                           | API Override                                          |
++| -------- | ------------------------------------------------------ | ----------------------------------------------------- |
++| `"auto"` | <code>--method-chain-wrap \<auto&#124;preserve></code> | <code>methodChainWrap: "\<auto&#124;preserve>"</code> |
++
++## Void Tag Slash
++
++Print a slash at the end of void tags in HTML, Vue and Angular. JSX always needs the slash.
++
++Valid options:
++
++- `true` - Example: `<br />`.
++- `false` - Example: `<br>`.
++
++| Default | CLI Override          | API Override           |
++| ------- | --------------------- | ---------------------- |
++| `true`  | `--no-void-tag-slash` | `voidTagSlash: <bool>` |
++
+ ## Bracket Line
+ 
+ Put the `>` of a multi-line HTML (HTML, JSX, Vue, Angular) element at the end of the last line instead of being alone on the next line (does not apply to self closing elements).
+diff --git a/src/common/common-options.evaluate.js b/src/common/common-options.evaluate.js
+index 3b68ebdaeeb59d3e12175d2c7442cbf45b4f716c..18257e1a3e4095d3e0acdb3233e13642d0ff620f 100644
+--- a/src/common/common-options.evaluate.js
++++ b/src/common/common-options.evaluate.js
+@@ -26,6 +26,15 @@ const options = {
+       },
+     ],
+   },
++  voidTagSlash: {
++    category: CATEGORY_COMMON,
++    type: "boolean",
++    default: true,
++    description:
++      "Print a slash at the end of void tags in HTML, Vue and Angular. Example: `<br />`.",
++    oppositeDescription:
++      "Do not print a slash at the end of void tags in HTML, Vue and Angular. Example: `<br>`.",
++  },
+   singleQuote: {
+     category: CATEGORY_COMMON,
+     type: "boolean",
+diff --git a/src/index.d.ts b/src/index.d.ts
+index 9af6394c678f93c838584744a8aa71dc40973543..5a8f88489a62ef074e2a9ea681e80f34355ab47c 100644
+--- a/src/index.d.ts
++++ b/src/index.d.ts
+@@ -346,6 +346,21 @@ export interface RequiredOptions extends doc.printer.Options {
+    * @default "preserve"
+    */
+   objectWrap: "preserve" | "collapse";
++  /**
++   * How to wrap object destructuring patterns.
++   * @default "collapse"
++   */
++  destructuringWrap: "collapse" | "preserve";
++  /**
++   * How to wrap chains of method calls.
++   * @default "auto"
++   */
++  methodChainWrap: "auto" | "preserve";
++  /**
++   * Print a slash at the end of void tags in HTML, Vue and Angular.
++   * @default true
++   */
++  voidTagSlash: boolean;
+   /**
+    * Put the `>` of a multi-line HTML (HTML, JSX, Vue, Angular) element at the end of the last line instead of being
+    * alone on the next line (does not apply to self closing elements).
+diff --git a/src/language-css/print/sequence.js b/src/language-css/print/sequence.js
+index 97051c7e66a4927daab90a24bb628bc97cac8478..9133ace92fec83012773ba82b8e6770949899d26 100644
+--- a/src/language-css/print/sequence.js
++++ b/src/language-css/print/sequence.js
+@@ -4,11 +4,42 @@ import hasNewline from "../../utilities/has-newline.js";
+ import isNextLineEmpty from "../../utilities/is-next-line-empty.js";
+ import { locEnd, locStart } from "../loc.js";
+ 
++function isIgnoreComment(node, position) {
++  return (
++    node.type === "css-comment" &&
++    node.text.trim() === `prettier-ignore-${position}`
++  );
++}
++
+ function printSequence(path, options, print) {
+   const parts = [];
++  const { nodes } = path.node;
++  /** The index of the comment that ends the ignored range */
++  let ignoredUntil = -1;
+   path.each(() => {
+-    const { node, previous } = path;
+-    if (
++    const { node, previous, index } = path;
++
++    if (index < ignoredUntil) {
++      return;
++    }
++
++    if (index === ignoredUntil) {
++      ignoredUntil = -1;
++    } else if (isIgnoreComment(node, "start")) {
++      ignoredUntil = nodes.findIndex(
++        (node, nodeIndex) => nodeIndex > index && isIgnoreComment(node, "end"),
++      );
++      if (ignoredUntil !== -1) {
++        parts.push(
++          options.originalText.slice(
++            locStart(node),
++            locEnd(nodes[ignoredUntil]),
++          ),
++        );
++        return;
++      }
++      parts.push(print());
++    } else if (
+       previous?.type === "css-comment" &&
+       previous.text.trim() === "prettier-ignore"
+     ) {
+diff --git a/src/language-html/options.js b/src/language-html/options.js
+index 1fc7a1a91602b1acc78bef5a6ef98887ad4d3b7b..0ffaa3b8f557c828ef6e13c7e34d6764a888e15b 100644
+--- a/src/language-html/options.js
++++ b/src/language-html/options.js
+@@ -26,6 +26,7 @@ const options = {
+     ],
+   },
+   singleAttributePerLine: commonOptions.singleAttributePerLine,
++  voidTagSlash: commonOptions.voidTagSlash,
+   vueIndentScriptAndStyle: {
+     category: CATEGORY_HTML,
+     type: "boolean",
+diff --git a/src/language-html/print-preprocess.js b/src/language-html/print-preprocess.js
+index d47f121090461a89d0b322bc063b185a3d0d68e7..4d7460e145e8e8cc12dd0fac7e5b582d37025d3c 100644
+--- a/src/language-html/print-preprocess.js
++++ b/src/language-html/print-preprocess.js
+@@ -13,6 +13,7 @@ import {
+ } from "./utilities/index.js";
+ 
+ const PREPROCESS_PIPELINE = [
++  mergeIgnoredRanges,
+   convertAngularNonBindableNodesToText,
+   removeIgnorableFirstLf,
+   mergeIfConditionalStartEndCommentIntoElementOpeningTag,
+@@ -34,6 +35,45 @@ function preprocess(ast, options) {
+   return ast;
+ }
+ 
++/**
++ * Turn everything from `<!-- prettier-ignore-start -->` to
++ * `<!-- prettier-ignore-end -->` into one comment, which is printed as it is.
++ */
++function mergeIgnoredRanges(ast /* , options */) {
++  const isIgnoreComment = (node, position) =>
++    node.kind === "comment" &&
++    node.value.trim() === `prettier-ignore-${position}`;
++
++  ast.walk((node) => {
++    if (!node.children) {
++      return;
++    }
++
++    for (let i = 0; i < node.children.length; i++) {
++      const start = node.children[i];
++      if (!isIgnoreComment(start, "start")) {
++        continue;
++      }
++
++      const end = node.children
++        .slice(i + 1)
++        .find((child) => isIgnoreComment(child, "end"));
++      if (!end) {
++        return;
++      }
++
++      start.sourceSpan = new ParseSourceSpan(
++        start.sourceSpan.start,
++        end.sourceSpan.end,
++      );
++      while (node.children[i + 1] !== end) {
++        node.removeChild(node.children[i + 1]);
++      }
++      node.removeChild(end);
++    }
++  });
++}
++
+ function removeIgnorableFirstLf(ast /* , options */) {
+   ast.walk((node) => {
+     if (
+@@ -431,8 +471,14 @@ function extractWhitespaces(ast, options) {
+   });
+ }
+ 
+-function addIsSelfClosing(ast /* , options */) {
++function addIsSelfClosing(ast, options) {
+   ast.walk((node) => {
++    node.isVoidWithoutSlash =
++      !options.voidTagSlash &&
++      node.kind === "element" &&
++      node.tagDefinition.isVoid &&
++      // `<Link />` in Vue and Angular is a component
++      node.name === node.name.toLowerCase();
+     node.isSelfClosing =
+       !node.children ||
+       (node.kind === "element" &&
+diff --git a/src/language-html/print/tag.js b/src/language-html/print/tag.js
+index 30b5c9ff782ad674a4db80397bb25815d42d2587..ced77300133cddd72e44edd8892775c42c843863 100644
+--- a/src/language-html/print/tag.js
++++ b/src/language-html/print/tag.js
+@@ -103,7 +103,7 @@ function printClosingTagEndMarker(node, options) {
+     case "angularIcuExpression":
+       return "}";
+     case "element":
+-      if (node.isSelfClosing) {
++      if (node.isSelfClosing && !node.isVoidWithoutSlash) {
+         return "/>";
+       }
+     // fall through
+@@ -224,7 +224,7 @@ function printAttributes(path, options, print) {
+   const { attrs: attributes = [], startTagComments = [] } = node;
+ 
+   if (attributes.length === 0 && startTagComments.length === 0) {
+-    return node.isSelfClosing
++    return node.isSelfClosing && !node.isVoidWithoutSlash
+       ? /**
+          *     <br />
+          *        ^
+@@ -313,14 +313,14 @@ function printAttributes(path, options, print) {
+       needsToBorrowLastChildClosingTagEndMarker(node.parent)) ||
+     forceNotToBreakAttrContent
+   ) {
+-    parts.push(node.isSelfClosing ? " " : "");
++    parts.push(node.isSelfClosing && !node.isVoidWithoutSlash ? " " : "");
+   } else {
+     parts.push(
+       options.bracketSameLine
+-        ? node.isSelfClosing
++        ? node.isSelfClosing && !node.isVoidWithoutSlash
+           ? " "
+           : ""
+-        : node.isSelfClosing
++        : node.isSelfClosing && !node.isVoidWithoutSlash
+           ? line
+           : softline,
+     );
+diff --git a/src/language-js/options.js b/src/language-js/options.js
+index 449f849d216b0f0d4db101f925825b49b8129ed2..e10aaa02a59abfa83a5ed47ea8f25596da06fe5c 100644
+--- a/src/language-js/options.js
++++ b/src/language-js/options.js
+@@ -22,6 +22,41 @@ const options = {
+   },
+   bracketSameLine: commonOptions.bracketSameLine,
+   objectWrap: commonOptions.objectWrap,
++  destructuringWrap: {
++    category: CATEGORY_JAVASCRIPT,
++    type: "choice",
++    default: "collapse",
++    description: "How to wrap object destructuring patterns.",
++    choices: [
++      {
++        value: "collapse",
++        description: "Fit to a single line when possible.",
++      },
++      {
++        value: "preserve",
++        description:
++          "Keep as multi-line, if there is a newline between the opening brace and first property.",
++      },
++    ],
++  },
++  methodChainWrap: {
++    category: CATEGORY_JAVASCRIPT,
++    type: "choice",
++    default: "auto",
++    description: "How to wrap chains of method calls.",
++    choices: [
++      {
++        value: "auto",
++        description:
++          "Decide by the number of calls, their arguments and the print width.",
++      },
++      {
++        value: "preserve",
++        description:
++          "Keep as multi-line, if there is a newline before one of the calls.",
++      },
++    ],
++  },
+   bracketSpacing: commonOptions.bracketSpacing,
+   jsxBracketSameLine: {
+     category: CATEGORY_JAVASCRIPT,
+diff --git a/src/language-js/print/array.js b/src/language-js/print/array.js
+index 9dd3c102914a89e77ba265f304f42c4efe286b9a..f45d8c9825eb1e173c0553c95d2c2dcde2093470 100644
+--- a/src/language-js/print/array.js
++++ b/src/language-js/print/array.js
+@@ -22,6 +22,11 @@ import {
+   isTupleType,
+ } from "../utilities/node-types.js";
+ import { shouldPrintTrailingComma } from "../utilities/should-print-trailing-comma.js";
++import {
++  getIgnoredRanges,
++  printHardlineAfterIgnoredRange,
++  printIgnoredRange,
++} from "./ignored-range.js";
+ import {
+   printDanglingCommentsInList,
+   printOptionalToken,
+@@ -64,6 +69,17 @@ function printArray(path, options, print) {
+ 
+     const groupId = Symbol("array");
+ 
++    const getIgnoredRange = getIgnoredRanges(
++      node,
++      // Not with holes, `[1, , 2]`
++      node.inexact || elements.includes(null) ? [] : elements,
++      options,
++      { hasSeparators: true },
++    );
++    const hasIgnoredRange = elements.some((element) =>
++      getIgnoredRange(element),
++    );
++
+     const shouldBreak =
+       (!options.__inJestEach &&
+         elements.length > 1 &&
+@@ -104,18 +120,31 @@ function printArray(path, options, print) {
+           "[",
+           indent([
+             softline,
+-            shouldUseConciseFormatting
+-              ? printArrayElementsConcisely(path, options, print, trailingComma)
+-              : [
+-                  printArrayElements(
++            hasIgnoredRange
++              ? printArrayElementsWithIgnoredRanges(
++                  path,
++                  options,
++                  print,
++                  elementsProperty,
++                  getIgnoredRange,
++                )
++              : shouldUseConciseFormatting
++                ? printArrayElementsConcisely(
+                     path,
+                     options,
+                     print,
+-                    elementsProperty,
+-                    node.inexact,
+-                  ),
+-                  trailingComma,
+-                ],
++                    trailingComma,
++                  )
++                : [
++                    printArrayElements(
++                      path,
++                      options,
++                      print,
++                      elementsProperty,
++                      node.inexact,
++                    ),
++                    trailingComma,
++                  ],
+             printDanglingComments(path, options),
+           ]),
+           softline,
+@@ -134,6 +163,45 @@ function printArray(path, options, print) {
+   return parts;
+ }
+ 
++function printArrayElementsWithIgnoredRanges(
++  path,
++  options,
++  print,
++  elementsProperty,
++  getIgnoredRange,
++) {
++  const parts = [];
++
++  path.each(({ node, isLast }) => {
++    const ignoredRange = getIgnoredRange(node);
++    if (ignoredRange) {
++      // The commas are part of the range
++      parts.push(printIgnoredRange(path, options, ignoredRange));
++      if (node === ignoredRange.last && !ignoredRange.isLast) {
++        parts.push(printHardlineAfterIgnoredRange(options, ignoredRange));
++      }
++      return;
++    }
++
++    parts.push(group(print()));
++    if (isLast) {
++      parts.push(
++        node.type !== "RestElement" && shouldPrintTrailingComma(options)
++          ? ","
++          : "",
++      );
++    } else {
++      parts.push(
++        ",",
++        hardline,
++        isLineAfterElementEmpty(path, options) ? hardline : "",
++      );
++    }
++  }, elementsProperty);
++
++  return parts;
++}
++
+ function isConciselyPrintedArray(node, options) {
+   return (
+     isArrayExpression(node) &&
+diff --git a/src/language-js/print/class-body.js b/src/language-js/print/class-body.js
+index cfc53d5fe42a4faa008e40baca9590f20187ff9d..58e6b5c1f013e08e387dec9bb27ed5922f326ad4 100644
+--- a/src/language-js/print/class-body.js
++++ b/src/language-js/print/class-body.js
+@@ -20,6 +20,11 @@ import { createTypeCheckFunction } from "../utilities/create-type-check-function
+ import { isNextLineEmpty } from "../utilities/is-next-line-empty.js";
+ import { isClassProperty } from "../utilities/node-types.js";
+ import { shouldHugTheOnlyParameter } from "./function-parameters.js";
++import {
++  getIgnoredRanges,
++  printHardlineAfterIgnoredRange,
++  printIgnoredRange,
++} from "./ignored-range.js";
+ import { printSemicolon, printTrailingComma } from "./miscellaneous.js";
+ 
+ /*
+@@ -43,10 +48,26 @@ function printClassBody(path, options, print) {
+     isFlowTypeAnnotation && node.exact ? ["{|", "|}"] : "{}";
+   let isEmpty = true;
+   let firstMember;
++  const getIgnoredRange = getIgnoredRanges(
++    node,
++    node.body ?? node.members ?? [],
++    options,
++    { hasSeparators: true },
++  );
+ 
+   iterateClassMembersPath(path, ({ node, next, isLast }) => {
+     firstMember ??= node;
+     isEmpty &&= false;
++
++    const ignoredRange = getIgnoredRange(node);
++    if (ignoredRange) {
++      parts.push(printIgnoredRange(path, options, ignoredRange));
++      if (node === ignoredRange.last && !ignoredRange.isLast) {
++        parts.push(printHardlineAfterIgnoredRange(options, ignoredRange));
++      }
++      return;
++    }
++
+     parts.push(print());
+ 
+     if (!isFlowRecordDeclaration && isObjectType && isFlowTypeAnnotation) {
+diff --git a/src/language-js/print/function-parameters.js b/src/language-js/print/function-parameters.js
+index 46c8cac37225c4bc6a19174eeb2ae7f25d6c07c6..90a2320c266260b609b19da094637f0875305ba8 100644
+--- a/src/language-js/print/function-parameters.js
++++ b/src/language-js/print/function-parameters.js
+@@ -127,6 +127,16 @@ function printFunctionParameters(
+   //   )                     ) => {
+   //                         })
+   if (shouldExpandParameters && !isDecoratedFunction(path)) {
++    if (
++      shouldHugParameters &&
++      options.destructuringWrap === "preserve" &&
++      !willBreak(typeParametersDoc) &&
++      willBreak(printed)
++    ) {
++      // The author asked to keep the pattern on multiple lines
++      return [typeParametersDoc, "(", ...printed, ")"];
++    }
++
+     if (willBreak(typeParametersDoc) || willBreak(printed)) {
+       // Removing lines in this case leads to broken or ugly output
+       throw new ArgExpansionBailout();
+diff --git a/src/language-js/print/ignored-range.js b/src/language-js/print/ignored-range.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cdcce22d5b7a640faced7fbe1d3bc1b60af9b37b
+--- /dev/null
++++ b/src/language-js/print/ignored-range.js
+@@ -0,0 +1,237 @@
++import { commentsPropertyInOptions } from "../../constants.js";
++import { breakParent, hardline } from "../../document/index.js";
++import { printComments } from "../../main/comments/print.js";
++import isNextLineEmptyAfterIndex from "../../utilities/is-next-line-empty.js";
++import { locEnd, locStart } from "../location/index.js";
++import { shouldExpressionStatementPrintLeadingSemicolon } from "../semicolon/semicolon.js";
++import { getComments } from "../utilities/comments.js";
++import { createTypeCheckFunction } from "../utilities/create-type-check-function.js";
++import { stripComments } from "../utilities/strip-comments.js";
++
++/**
++@import {Doc} from "../../document/index.js"
++@import AstPath from "../../common/ast-path.js"
++@typedef {{ start: number, end: number }} TextRange
++@typedef {TextRange & { first: any, last: any, nodes: Set<any>, isLast: boolean }} IgnoredRange
++*/
++
++const hasBlockAtEnd = createTypeCheckFunction([
++  "BlockStatement",
++  "ClassDeclaration",
++  "FunctionDeclaration",
++  "SwitchStatement",
++  "TryStatement",
++  "TSEnumDeclaration",
++  "TSInterfaceDeclaration",
++  "TSModuleDeclaration",
++]);
++
++/** @type {WeakMap<any[], TextRange[]>} */
++const cache = new WeakMap();
++
++/**
++ * Text between `// prettier-ignore-start` and `// prettier-ignore-end`, with
++ * both comments. A start without an end does nothing.
++ *
++ * @returns {TextRange[]}
++ */
++function getTextRanges(options) {
++  const comments = options[commentsPropertyInOptions] ?? [];
++  let ranges = cache.get(comments);
++
++  if (!ranges) {
++    ranges = [];
++    let start;
++    for (const comment of comments.toSorted(
++      (a, b) => locStart(a) - locStart(b),
++    )) {
++      const text = comment.value.trim();
++      if (text === "prettier-ignore-start") {
++        start ??= comment;
++      } else if (text === "prettier-ignore-end" && start) {
++        ranges.push({ start: locStart(start), end: locEnd(comment) });
++        start = undefined;
++      }
++    }
++    cache.set(comments, ranges);
++  }
++
++  return ranges;
++}
++
++/**
++ * Find the ranges that start and end between `nodes`, children of `parent`.
++ * The comments inside them are printed with the range.
++ *
++ * In a list with separators, the one before the range has to be before the
++ * start comment, and the one after the range before the end comment.
++ *
++ * @returns {(node: any) => IgnoredRange | undefined}
++ */
++function getIgnoredRanges(
++  parent,
++  nodes,
++  options,
++  { hasSeparators = false } = {},
++) {
++  /** @type {IgnoredRange[]} */
++  const ranges = [];
++  const siblings = nodes.filter(Boolean);
++  const getText = (start, end) => stripComments(options).slice(start, end);
++
++  for (const { start, end } of getTextRanges(options)) {
++    const inside = siblings.filter(
++      (node) => locStart(node) >= start && locEnd(node) <= end,
++    );
++
++    if (
++      inside.length === 0 ||
++      siblings.some(
++        (node) =>
++          !inside.includes(node) &&
++          locStart(node) < end &&
++          locEnd(node) > start,
++      )
++    ) {
++      continue;
++    }
++
++    const isProgram = parent.type === "Program";
++    const parentStart = isProgram ? 0 : locStart(parent);
++    const parentEnd = isProgram ? options.originalText.length : locEnd(parent);
++    if (start < parentStart || end > parentEnd) {
++      continue;
++    }
++
++    const previous = siblings[siblings.indexOf(inside[0]) - 1];
++    const next = siblings[siblings.indexOf(inside.at(-1)) + 1];
++    const textBefore = getText(
++      previous ? locEnd(previous) : parentStart,
++      start,
++    );
++    const textAfter = getText(end, next ? locStart(next) : parentEnd);
++    if (
++      // A comment inside the parentheses around a node
++      /\([^)]*$/.test(textBefore) ||
++      /^[^(]*\)/.test(textAfter) ||
++      (hasSeparators &&
++        (/[,;]/.test(getText(start, locStart(inside[0]))) ||
++          (next && /[,;]/.test(textAfter))))
++    ) {
++      continue;
++    }
++
++    ranges.push({
++      start,
++      end,
++      first: inside[0],
++      last: inside.at(-1),
++      nodes: new Set(inside),
++      isLast: inside.at(-1) === siblings.at(-1),
++    });
++
++    for (const comment of options[commentsPropertyInOptions]) {
++      if (locStart(comment) >= start && locEnd(comment) <= end) {
++        options[Symbol.for("printedComments")].add(comment);
++      }
++    }
++  }
++
++  return (node) => ranges.find((range) => range.nodes.has(node));
++}
++
++/**
++ * The first node prints the range, with the comments before it. The last one
++ * prints the comments after it.
++ *
++ * @param {AstPath} path - at a node of the range
++ * @param {any} options
++ * @param {IgnoredRange} range
++ * @returns {Doc}
++ */
++function printIgnoredRange(path, options, range) {
++  const { node } = path;
++
++  if (node !== range.first && node !== range.last) {
++    return "";
++  }
++
++  return printComments(
++    path,
++    node === range.first
++      ? [options.originalText.slice(range.start, range.end), breakParent]
++      : "",
++    options,
++  );
++}
++
++/**
++ * @param {any} options
++ * @param {IgnoredRange} range
++ * @returns {Doc}
++ */
++function printHardlineAfterIgnoredRange(options, range) {
++  const end = Math.max(
++    range.end,
++    ...getComments(range.last).map((comment) => locEnd(comment)),
++  );
++  return isNextLineEmptyAfterIndex(options.originalText, end)
++    ? [hardline, hardline]
++    : hardline;
++}
++
++/**
++ * Whether the statement needs a `;` before it, to not continue the one before.
++ */
++function isStatementWithDangerousStart(path, options) {
++  return (
++    path.node.type === "ExpressionStatement" &&
++    shouldExpressionStatementPrintLeadingSemicolon(path, {
++      ...options,
++      semi: false,
++    })
++  );
++}
++
++/**
++ * @param {AstPath} path - at the first statement of the range
++ * @param {any} options
++ * @param {IgnoredRange} range
++ * @returns {boolean}
++ */
++function shouldPrintSemicolonBeforeIgnoredRange(path, options, range) {
++  return (
++    !options.semi &&
++    !path.isFirst &&
++    isStatementWithDangerousStart(path, options) &&
++    !stripComments(options)
++      .slice(range.start, locStart(path.node))
++      .includes(";")
++  );
++}
++
++/**
++ * @param {AstPath} path - at the first statement after the range
++ * @param {any} options
++ * @param {IgnoredRange} range
++ * @returns {boolean}
++ */
++function shouldPrintSemicolonAfterIgnoredRange(path, options, range) {
++  if (!options.semi || !isStatementWithDangerousStart(path, options)) {
++    return false;
++  }
++
++  const text = stripComments(options).slice(range.start, range.end).trimEnd();
++  return !(
++    text.endsWith(";") ||
++    (text.endsWith("}") && hasBlockAtEnd(range.last))
++  );
++}
++
++export {
++  getIgnoredRanges,
++  printHardlineAfterIgnoredRange,
++  printIgnoredRange,
++  shouldPrintSemicolonAfterIgnoredRange,
++  shouldPrintSemicolonBeforeIgnoredRange,
++};
+diff --git a/src/language-js/print/member-chain.js b/src/language-js/print/member-chain.js
+index 4e722688faac1132cbdf3ea9682c9a628801720d..4e6269a03cceaade9cdae1ef0a0121abec77d506 100644
+--- a/src/language-js/print/member-chain.js
++++ b/src/language-js/print/member-chain.js
+@@ -25,6 +25,7 @@ import {
+   isNonNullExpression,
+   isNumericLiteral,
+ } from "../utilities/node-types.js";
++import { shouldKeepNewlineBeforeProperty } from "../utilities/should-keep-newline-before-property.js";
+ import { printBindExpressionCallee } from "./bind-expression.js";
+ import printCallArguments from "./call-arguments.js";
+ import { printMemberLookup } from "./member.js";
+@@ -312,9 +313,13 @@ function printMemberChain(path, options, print) {
+     );
+   }
+ 
++  const startsOnNewLine = (group) =>
++    shouldKeepNewlineBeforeProperty(group[0].node, options);
++
+   const shouldMerge =
+     groups.length >= 2 &&
+     !hasComment(groups[1][0].node) &&
++    !startsOnNewLine(groups[1]) &&
+     shouldNotWrap(groups);
+ 
+   function printGroup(printedGroup) {
+@@ -345,11 +350,16 @@ function printMemberChain(path, options, print) {
+     (groups[cutoff] &&
+       hasComment(groups[cutoff][0].node, CommentCheckFlags.Leading));
+ 
++  const shouldKeepExpanded = groups
++    .slice(shouldMerge ? 2 : 1)
++    .some(startsOnNewLine);
++
+   // If we only have a single `.`, we shouldn't do anything fancy and just
+   // render everything concatenated together.
+   if (
+     groups.length <= cutoff &&
+     !nodeHasComment &&
++    !shouldKeepExpanded &&
+     groups.every((g) => !g.at(-1).hasTrailingEmptyLine)
+   ) {
+     if (isLongCurriedCallExpression(path)) {
+@@ -392,12 +402,14 @@ function printMemberChain(path, options, print) {
+ 
+   // We don't want to print in one line if at least one of these conditions occurs:
+   //  * the chain has comments,
++  //  * the author broke the chain and asked to keep it,
+   //  * the chain is an expression statement and all the arguments are literal-like ("fluent configuration" pattern),
+   //  * the chain is longer than 2 calls and has non-trivial arguments or more than 2 arguments in any call but the first one,
+   //  * any group but the last one has a hard line,
+   //  * the last call's arguments have a hard line and other calls have non-trivial arguments.
+   if (
+     nodeHasComment ||
++    shouldKeepExpanded ||
+     (callExpressions.length > 2 &&
+       callExpressions.some((expr) =>
+         expr.arguments.some((arg) => !isSimpleCallArgument(arg)),
+diff --git a/src/language-js/print/member.js b/src/language-js/print/member.js
+index dbe20cb25c27cef98eb803636e4dc7120d11f8a6..0989c887c46cf862f4788a989e30d06030de9327 100644
+--- a/src/language-js/print/member.js
++++ b/src/language-js/print/member.js
+@@ -1,5 +1,6 @@
+ import {
+   group,
++  hardline,
+   indent,
+   label,
+   lineSuffixBoundary,
+@@ -13,6 +14,7 @@ import {
+   isNonNullExpression,
+   isNumericLiteral,
+ } from "../utilities/node-types.js";
++import { shouldKeepNewlineBeforeProperty } from "../utilities/should-keep-newline-before-property.js";
+ import { stripChainElementWrappers } from "../utilities/strip-chain-element-wrappers.js";
+ import { printOptionalToken } from "./miscellaneous.js";
+ 
+@@ -35,10 +37,35 @@ function shouldInlineNewExpressionCallee(path) {
+   return false;
+ }
+ 
++// `.length` in
++//
++//   items
++//     .filter(Boolean)
++//     .length
++function isPropertyAfterCall(node) {
++  let object = stripChainElementWrappers(node.object);
++  while (isMemberExpression(object)) {
++    object = stripChainElementWrappers(object.object);
++  }
++  return isCallExpression(object);
++}
++
+ function printMemberExpression(path, options, print) {
+   const objectDoc = print("object");
+   const lookupDoc = printMemberLookup(path, options, print);
+   const { node } = path;
++
++  if (
++    shouldKeepNewlineBeforeProperty(node, options) &&
++    isPropertyAfterCall(node)
++  ) {
++    return label(objectDoc.label, [
++      objectDoc,
++      lineSuffixBoundary,
++      indent([hardline, lookupDoc]),
++    ]);
++  }
++
+   const firstNonMemberParent = path.findAncestor(
+     (node) => !(isMemberExpression(node) || isNonNullExpression(node)),
+   );
+diff --git a/src/language-js/print/object.js b/src/language-js/print/object.js
+index 62dda68280c7656ef14a85e638b8d150896acdd5..e08779b0f2a1f6cd37f0db4146dce7ff5687d6e6 100644
+--- a/src/language-js/print/object.js
++++ b/src/language-js/print/object.js
+@@ -1,5 +1,6 @@
+ import * as assert from "#universal/assert";
+ import {
++  breakParent,
+   group,
+   hardline,
+   indent,
+@@ -25,6 +26,11 @@ import {
+ } from "../utilities/node-types.js";
+ import { stripComments } from "../utilities/strip-comments.js";
+ import { shouldHugTheOnlyParameter } from "./function-parameters.js";
++import {
++  getIgnoredRanges,
++  printHardlineAfterIgnoredRange,
++  printIgnoredRange,
++} from "./ignored-range.js";
+ import {
+   printDanglingCommentsInList,
+   printOptionalToken,
+@@ -90,14 +96,34 @@ function printObject(path, options, print) {
+           (property.value.type === "ObjectPattern" ||
+             property.value.type === "ArrayPattern"),
+       )) ||
+-    (node.type !== "ObjectPattern" &&
+-      options.objectWrap === "preserve" &&
++    ((node.type === "ObjectPattern"
++      ? options.destructuringWrap
++      : options.objectWrap) === "preserve" &&
+       children.length > 0 &&
+       hasNewLineAfterOpeningBrace(node, children[0], options));
+ 
+   /** @type {Doc[]} */
+   let separatorParts = [];
++  let endsWithIgnoredRange = false;
++  const getIgnoredRange = getIgnoredRanges(node, children, options, {
++    hasSeparators: true,
++  });
+   const parts = path.map(({ node }) => {
++    const ignoredRange = getIgnoredRange(node);
++    if (ignoredRange) {
++      const result = [
++        ...separatorParts,
++        printIgnoredRange(path, options, ignoredRange),
++      ];
++      // The commas are part of the range
++      separatorParts =
++        node === ignoredRange.last
++          ? [printHardlineAfterIgnoredRange(options, ignoredRange)]
++          : [];
++      endsWithIgnoredRange = ignoredRange.isLast;
++      return result;
++    }
++
+     const result = [...separatorParts, print()];
+     separatorParts = [",", line];
+     if (isNextLineEmpty(node, options)) {
+@@ -126,7 +152,9 @@ function printObject(path, options, print) {
+   }
+ 
+   const canHaveTrailingSeparator = !(
+-    hasUnknownMembers || children.at(-1)?.type === "RestElement"
++    hasUnknownMembers ||
++    endsWithIgnoredRange ||
++    children.at(-1)?.type === "RestElement"
+   );
+ 
+   let content;
+@@ -183,7 +211,9 @@ function printObject(path, options, print) {
+           node.type === "VariableDeclarator",
+       ))
+   ) {
+-    return content;
++    return shouldBreak && options.destructuringWrap === "preserve"
++      ? [content, breakParent]
++      : content;
+   }
+ 
+   return group(content, { shouldBreak });
+@@ -194,6 +224,12 @@ function hasNewLineAfterOpeningBrace(node, firstProperty, options) {
+   const firstPropertyStart = locStart(firstProperty);
+ 
+   let openingBraceIndex = locStart(node);
++  if (isNonEmptyArray(node.decorators)) {
++    openingBraceIndex = stripComments(options).indexOf(
++      "{",
++      locEnd(node.decorators.at(-1)),
++    );
++  }
+   if (isPrintingImportAttributes(node)) {
+     openingBraceIndex = stripComments(options).lastIndexOf(
+       "{",
+diff --git a/src/language-js/print/statement-sequence.js b/src/language-js/print/statement-sequence.js
+index 76d9562ba99e3f8006bbf5955522cd4829b1cca4..68c4bc6620fcbf49b1b6c2029b175a35b129f988 100644
+--- a/src/language-js/print/statement-sequence.js
++++ b/src/language-js/print/statement-sequence.js
+@@ -1,5 +1,12 @@
+ import { hardline } from "../../document/index.js";
+ import { isNextLineEmpty } from "../utilities/is-next-line-empty.js";
++import {
++  getIgnoredRanges,
++  printHardlineAfterIgnoredRange,
++  printIgnoredRange,
++  shouldPrintSemicolonAfterIgnoredRange,
++  shouldPrintSemicolonBeforeIgnoredRange,
++} from "./ignored-range.js";
+ 
+ /**
+  * @import {Doc} from "../../document/index.js"
+@@ -20,13 +27,45 @@ function printStatementSequence(path, options, print, property) {
+     (statement) => statement.type !== "EmptyStatement",
+   );
+ 
++  const getIgnoredRange = getIgnoredRanges(node, node[property], options);
++  let previousIgnoredRange;
++
+   path.each(({ node }) => {
++    const ignoredRange = getIgnoredRange(node);
++    if (ignoredRange) {
++      if (
++        node === ignoredRange.first &&
++        shouldPrintSemicolonBeforeIgnoredRange(path, options, ignoredRange)
++      ) {
++        parts.push(";");
++      }
++      previousIgnoredRange = ignoredRange;
++      parts.push(printIgnoredRange(path, options, ignoredRange));
++      if (
++        node === ignoredRange.last &&
++        !ignoredRange.isLast &&
++        lastStatement &&
++        !ignoredRange.nodes.has(lastStatement)
++      ) {
++        parts.push(printHardlineAfterIgnoredRange(options, ignoredRange));
++      }
++      return;
++    }
++
+     // Skip printing EmptyStatement nodes to avoid leaving stray
+     // semicolons lying around.
+     if (node.type === "EmptyStatement") {
+       return;
+     }
+ 
++    if (
++      previousIgnoredRange &&
++      shouldPrintSemicolonAfterIgnoredRange(path, options, previousIgnoredRange)
++    ) {
++      parts.push(";");
++    }
++    previousIgnoredRange = undefined;
++
+     parts.push(print());
+ 
+     if (node !== lastStatement) {
+diff --git a/src/language-js/print/switch-statement.js b/src/language-js/print/switch-statement.js
+index 915a68fae4cd8a2c556e31aa451201467a322823..be69f94eec22393e5c177d05e67f10002a7446e5 100644
+--- a/src/language-js/print/switch-statement.js
++++ b/src/language-js/print/switch-statement.js
+@@ -1,15 +1,37 @@
+-import {
+-  group,
+-  hardline,
+-  indent,
+-  join,
+-  softline,
+-} from "../../document/index.js";
++import { group, hardline, indent, softline } from "../../document/index.js";
+ import { printDanglingComments } from "../../main/comments/print.js";
+ import { CommentCheckFlags, hasComment } from "../utilities/comments.js";
+ import { isNextLineEmpty } from "../utilities/is-next-line-empty.js";
++import {
++  getIgnoredRanges,
++  printHardlineAfterIgnoredRange,
++  printIgnoredRange,
++} from "./ignored-range.js";
+ import { printStatementSequence } from "./statement-sequence.js";
+ 
++function printSwitchCases(path, options, print) {
++  const parts = [];
++  const getIgnoredRange = getIgnoredRanges(path.node, path.node.cases, options);
++
++  path.each(({ node, isLast }) => {
++    const ignoredRange = getIgnoredRange(node);
++    if (ignoredRange) {
++      parts.push(printIgnoredRange(path, options, ignoredRange));
++      if (node === ignoredRange.last && !ignoredRange.isLast) {
++        parts.push(printHardlineAfterIgnoredRange(options, ignoredRange));
++      }
++      return;
++    }
++
++    parts.push(print());
++    if (!isLast) {
++      parts.push(hardline, isNextLineEmpty(node, options) ? hardline : "");
++    }
++  }, "cases");
++
++  return parts;
++}
++
+ function printSwitchStatement(path, options, print) {
+   return [
+     group([
+@@ -20,19 +42,7 @@ function printSwitchStatement(path, options, print) {
+     ]),
+     " {",
+     path.node.cases.length > 0
+-      ? indent([
+-          hardline,
+-          join(
+-            hardline,
+-            path.map(
+-              ({ node, isLast }) => [
+-                print(),
+-                !isLast && isNextLineEmpty(node, options) ? hardline : "",
+-              ],
+-              "cases",
+-            ),
+-          ),
+-        ])
++      ? indent([hardline, printSwitchCases(path, options, print)])
+       : printDanglingComments(path, options, { indent: true }),
+     hardline,
+     "}",
+diff --git a/src/language-js/utilities/should-keep-newline-before-property.js b/src/language-js/utilities/should-keep-newline-before-property.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..5cf96265f1fa7635652f9a7f8744387b25c6edbc
+--- /dev/null
++++ b/src/language-js/utilities/should-keep-newline-before-property.js
+@@ -0,0 +1,27 @@
++import { locEnd, locStart } from "../location/index.js";
++import { isMemberExpression } from "./node-types.js";
++import { stripComments } from "./strip-comments.js";
++
++/**
++ * Whether the author put the `.property` of a member expression on a new line,
++ * and asked to keep it.
++ */
++function shouldKeepNewlineBeforeProperty(node, options) {
++  if (
++    options.methodChainWrap !== "preserve" ||
++    !isMemberExpression(node) ||
++    node.computed
++  ) {
++    return false;
++  }
++
++  const textBetween = stripComments(options).slice(
++    locEnd(node.object),
++    locStart(node.property),
++  );
++
++  // The object can be in parentheses, which are not part of the node
++  return textBetween.slice(textBetween.lastIndexOf(")") + 1).includes("\n");
++}
++
++export { shouldKeepNewlineBeforeProperty };
+diff --git a/tests/format/html/ignore-range/__snapshots__/format.test.js.snap b/tests/format/html/ignore-range/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..d12460aed0677ad72b31e8bdf931d45e0b1d050e
+--- /dev/null
++++ b/tests/format/html/ignore-range/__snapshots__/format.test.js.snap
+@@ -0,0 +1,30 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`range.html format 1`] = `
++====================================options=====================================
++parsers: ["html", "angular"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++<div   class="x"></div>
++<!-- prettier-ignore-start -->
++<div   class="x"><b>   keep </b>
++   </div><p>  me</p>
++<!-- prettier-ignore-end -->
++<div   class="y"><!-- prettier-ignore-start --><i   >a</i><!-- prettier-ignore-end --></div>
++<!-- prettier-ignore-start -->
++<div   class="no-end"></div>
++
++=====================================output=====================================
++<div class="x"></div>
++<!-- prettier-ignore-start -->
++<div   class="x"><b>   keep </b>
++   </div><p>  me</p>
++<!-- prettier-ignore-end -->
++<div class="y">
++  <!-- prettier-ignore-start --><i   >a</i><!-- prettier-ignore-end -->
++</div>
++<!-- prettier-ignore-start -->
++<div class="no-end"></div>
++
++================================================================================
++`;
+diff --git a/tests/format/html/ignore-range/format.test.js b/tests/format/html/ignore-range/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf3ae69a903be4651870896f644ff5739fc9406c
+--- /dev/null
++++ b/tests/format/html/ignore-range/format.test.js
+@@ -0,0 +1 @@
++runFormatTest(import.meta, ["html", "angular"]);
+diff --git a/tests/format/html/ignore-range/range.html b/tests/format/html/ignore-range/range.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ae25dcbd80a601981bfc6cb640254c5065fe601
+--- /dev/null
++++ b/tests/format/html/ignore-range/range.html
+@@ -0,0 +1,8 @@
++<div   class="x"></div>
++<!-- prettier-ignore-start -->
++<div   class="x"><b>   keep </b>
++   </div><p>  me</p>
++<!-- prettier-ignore-end -->
++<div   class="y"><!-- prettier-ignore-start --><i   >a</i><!-- prettier-ignore-end --></div>
++<!-- prettier-ignore-start -->
++<div   class="no-end"></div>
+diff --git a/tests/format/html/void-tag-slash/__snapshots__/format.test.js.snap b/tests/format/html/void-tag-slash/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..357982855a412cde8caf5fe6ed02eebbb2311b4a
+--- /dev/null
++++ b/tests/format/html/void-tag-slash/__snapshots__/format.test.js.snap
+@@ -0,0 +1,63 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`void.html - {"voidTagSlash":false,"bracketSameLine":true} format 1`] = `
++====================================options=====================================
++bracketSameLine: true
++parsers: ["html"]
++voidTagSlash: false
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++<div><br><img src="a.png"/><input type=text disabled><p>a<br/>b</p>
++<svg><path d="M0 0"/></svg></div>
++<img src="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png" alt="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" width=1>
++<span>123<meta content="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" name="b"></span>
++
++=====================================output=====================================
++<div>
++  <br><img src="a.png"><input type="text" disabled>
++  <p>a<br>b</p>
++  <svg><path d="M0 0" /></svg>
++</div>
++<img
++  src="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
++  alt="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
++  width="1">
++<span
++  >123<meta
++    content="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++    name="b"
++></span>
++
++================================================================================
++`;
++
++exports[`void.html - {"voidTagSlash":false} format 1`] = `
++====================================options=====================================
++parsers: ["html", "angular"]
++voidTagSlash: false
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++<div><br><img src="a.png"/><input type=text disabled><p>a<br/>b</p>
++<svg><path d="M0 0"/></svg></div>
++<img src="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png" alt="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" width=1>
++<span>123<meta content="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" name="b"></span>
++
++=====================================output=====================================
++<div>
++  <br><img src="a.png"><input type="text" disabled>
++  <p>a<br>b</p>
++  <svg><path d="M0 0" /></svg>
++</div>
++<img
++  src="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
++  alt="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
++  width="1"
++>
++<span
++  >123<meta
++    content="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++    name="b"
++></span>
++
++================================================================================
++`;
+diff --git a/tests/format/html/void-tag-slash/format.test.js b/tests/format/html/void-tag-slash/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..48808e2c13533dfb59baac9ba3922d4fe0777a4c
+--- /dev/null
++++ b/tests/format/html/void-tag-slash/format.test.js
+@@ -0,0 +1,5 @@
++runFormatTest(import.meta, ["html", "angular"], { voidTagSlash: false });
++runFormatTest(import.meta, ["html"], {
++  voidTagSlash: false,
++  bracketSameLine: true,
++});
+diff --git a/tests/format/html/void-tag-slash/void.html b/tests/format/html/void-tag-slash/void.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..02ec5c0f9d7fc4ff34cf929ff84c9a1f162e53c5
+--- /dev/null
++++ b/tests/format/html/void-tag-slash/void.html
+@@ -0,0 +1,4 @@
++<div><br><img src="a.png"/><input type=text disabled><p>a<br/>b</p>
++<svg><path d="M0 0"/></svg></div>
++<img src="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png" alt="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" width=1>
++<span>123<meta content="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" name="b"></span>
+diff --git a/tests/format/js/destructuring-wrap/__snapshots__/format.test.js.snap b/tests/format/js/destructuring-wrap/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..d12fa47078f34a6b3590ece7bb88030dea6222ae
+--- /dev/null
++++ b/tests/format/js/destructuring-wrap/__snapshots__/format.test.js.snap
+@@ -0,0 +1,165 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`patterns.js - {"destructuringWrap":"preserve"} format 1`] = `
++====================================options=====================================
++destructuringWrap: "preserve"
++parsers: ["babel", "flow", "typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++const {
++  a, b
++} = props;
++const { c, d } = props;
++const {
++  } = empty;
++function declaration({
++  a, b
++}) {}
++function two({
++  a, b
++}, c) {}
++const arrow = ({
++  a, b
++}) => a;
++const withDefault = ({
++  a = 1, b
++} = {}) => a;
++const Component = memo(({
++  a, b
++}) => {
++  return a;
++});
++const Ref = forwardRef(({
++  a, b
++}, ref) => {
++  return a;
++});
++for (const {
++  a, b } of list) {}
++({
++  a, b } = c);
++try {} catch ({
++  message }) {}
++
++=====================================output=====================================
++const {
++  a,
++  b,
++} = props;
++const { c, d } = props;
++const {} = empty;
++function declaration({
++  a,
++  b,
++}) {}
++function two(
++  {
++    a,
++    b,
++  },
++  c,
++) {}
++const arrow = ({
++  a,
++  b,
++}) => a;
++const withDefault = ({
++  a = 1,
++  b,
++} = {}) => a;
++const Component = memo(({
++  a,
++  b,
++}) => {
++  return a;
++});
++const Ref = forwardRef(
++  (
++    {
++      a,
++      b,
++    },
++    ref,
++  ) => {
++    return a;
++  },
++);
++for (const {
++  a,
++  b,
++} of list) {
++}
++({
++  a,
++  b,
++} = c);
++try {
++} catch ({
++  message,
++}) {}
++
++================================================================================
++`;
++
++exports[`patterns.js format 1`] = `
++====================================options=====================================
++parsers: ["babel", "flow", "typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++const {
++  a, b
++} = props;
++const { c, d } = props;
++const {
++  } = empty;
++function declaration({
++  a, b
++}) {}
++function two({
++  a, b
++}, c) {}
++const arrow = ({
++  a, b
++}) => a;
++const withDefault = ({
++  a = 1, b
++} = {}) => a;
++const Component = memo(({
++  a, b
++}) => {
++  return a;
++});
++const Ref = forwardRef(({
++  a, b
++}, ref) => {
++  return a;
++});
++for (const {
++  a, b } of list) {}
++({
++  a, b } = c);
++try {} catch ({
++  message }) {}
++
++=====================================output=====================================
++const { a, b } = props;
++const { c, d } = props;
++const {} = empty;
++function declaration({ a, b }) {}
++function two({ a, b }, c) {}
++const arrow = ({ a, b }) => a;
++const withDefault = ({ a = 1, b } = {}) => a;
++const Component = memo(({ a, b }) => {
++  return a;
++});
++const Ref = forwardRef(({ a, b }, ref) => {
++  return a;
++});
++for (const { a, b } of list) {
++}
++({ a, b } = c);
++try {
++} catch ({ message }) {}
++
++================================================================================
++`;
+diff --git a/tests/format/js/destructuring-wrap/format.test.js b/tests/format/js/destructuring-wrap/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba13d02bc47cb8b269604b09539e96c53bbd36d0
+--- /dev/null
++++ b/tests/format/js/destructuring-wrap/format.test.js
+@@ -0,0 +1,4 @@
++runFormatTest(import.meta, ["babel", "flow", "typescript"]);
++runFormatTest(import.meta, ["babel", "flow", "typescript"], {
++  destructuringWrap: "preserve",
++});
+diff --git a/tests/format/js/destructuring-wrap/patterns.js b/tests/format/js/destructuring-wrap/patterns.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..24ab311edeeec3228cfd85256bd82df1d3bd3cc4
+--- /dev/null
++++ b/tests/format/js/destructuring-wrap/patterns.js
+@@ -0,0 +1,34 @@
++const {
++  a, b
++} = props;
++const { c, d } = props;
++const {
++  } = empty;
++function declaration({
++  a, b
++}) {}
++function two({
++  a, b
++}, c) {}
++const arrow = ({
++  a, b
++}) => a;
++const withDefault = ({
++  a = 1, b
++} = {}) => a;
++const Component = memo(({
++  a, b
++}) => {
++  return a;
++});
++const Ref = forwardRef(({
++  a, b
++}, ref) => {
++  return a;
++});
++for (const {
++  a, b } of list) {}
++({
++  a, b } = c);
++try {} catch ({
++  message }) {}
+diff --git a/tests/format/js/method-chain-wrap/__snapshots__/format.test.js.snap b/tests/format/js/method-chain-wrap/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..6580c7cd7c283b1d0d10ccb87b80ae194057c74f
+--- /dev/null
++++ b/tests/format/js/method-chain-wrap/__snapshots__/format.test.js.snap
+@@ -0,0 +1,180 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`chains.js - {"methodChainWrap":"preserve"} format 1`] = `
++====================================options=====================================
++methodChainWrap: "preserve"
++parsers: ["babel", "flow", "typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++const broken = items
++  .filter(Boolean)
++  .map(String);
++const oneLine = items.filter(Boolean).map(String);
++const partly = z.string().min(1)
++  .max(5);
++const trailingDots = items.
++  filter(Boolean).
++  map(String);
++const count = items
++  .filter(Boolean)
++  .length;
++cy
++  .get(".ready")
++  .click();
++Object
++  .keys(x)
++  .map(f);
++load()
++  .then(done);
++this.server
++  .get("/")
++  .expect(200);
++const parenthesized = (
++  condition ? first : second
++).map(String);
++const optional = page
++  ?.locator("a")
++  ?.click();
++const lazy = () => items
++  .filter(Boolean)
++  .map(String);
++call(items
++  .filter(Boolean)
++  .map(String));
++const text = \`\${a
++  .b()
++  .c()}\`;
++const commented = items
++  // why
++  .filter(Boolean)
++  .map(String);
++items[0]
++  .name
++  .trim();
++
++=====================================output=====================================
++const broken = items
++  .filter(Boolean)
++  .map(String);
++const oneLine = items.filter(Boolean).map(String);
++const partly = z
++  .string()
++  .min(1)
++  .max(5);
++const trailingDots = items
++  .filter(Boolean)
++  .map(String);
++const count = items
++  .filter(Boolean)
++  .length;
++cy
++  .get(".ready")
++  .click();
++Object
++  .keys(x)
++  .map(f);
++load()
++  .then(done);
++this.server
++  .get("/")
++  .expect(200);
++const parenthesized = (condition ? first : second).map(String);
++const optional = page
++  ?.locator("a")
++  ?.click();
++const lazy = () =>
++  items
++    .filter(Boolean)
++    .map(String);
++call(
++  items
++    .filter(Boolean)
++    .map(String),
++);
++const text = \`\${a
++  .b()
++  .c()}\`;
++const commented = items
++  // why
++  .filter(Boolean)
++  .map(String);
++items[0].name
++  .trim();
++
++================================================================================
++`;
++
++exports[`chains.js format 1`] = `
++====================================options=====================================
++parsers: ["babel", "flow", "typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++const broken = items
++  .filter(Boolean)
++  .map(String);
++const oneLine = items.filter(Boolean).map(String);
++const partly = z.string().min(1)
++  .max(5);
++const trailingDots = items.
++  filter(Boolean).
++  map(String);
++const count = items
++  .filter(Boolean)
++  .length;
++cy
++  .get(".ready")
++  .click();
++Object
++  .keys(x)
++  .map(f);
++load()
++  .then(done);
++this.server
++  .get("/")
++  .expect(200);
++const parenthesized = (
++  condition ? first : second
++).map(String);
++const optional = page
++  ?.locator("a")
++  ?.click();
++const lazy = () => items
++  .filter(Boolean)
++  .map(String);
++call(items
++  .filter(Boolean)
++  .map(String));
++const text = \`\${a
++  .b()
++  .c()}\`;
++const commented = items
++  // why
++  .filter(Boolean)
++  .map(String);
++items[0]
++  .name
++  .trim();
++
++=====================================output=====================================
++const broken = items.filter(Boolean).map(String);
++const oneLine = items.filter(Boolean).map(String);
++const partly = z.string().min(1).max(5);
++const trailingDots = items.filter(Boolean).map(String);
++const count = items.filter(Boolean).length;
++cy.get(".ready").click();
++Object.keys(x).map(f);
++load().then(done);
++this.server.get("/").expect(200);
++const parenthesized = (condition ? first : second).map(String);
++const optional = page?.locator("a")?.click();
++const lazy = () => items.filter(Boolean).map(String);
++call(items.filter(Boolean).map(String));
++const text = \`\${a.b().c()}\`;
++const commented = items
++  // why
++  .filter(Boolean)
++  .map(String);
++items[0].name.trim();
++
++================================================================================
++`;
+diff --git a/tests/format/js/method-chain-wrap/chains.js b/tests/format/js/method-chain-wrap/chains.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e4dfaaccad1d3c05dd2886a3cf4104b2b58d293
+--- /dev/null
++++ b/tests/format/js/method-chain-wrap/chains.js
+@@ -0,0 +1,45 @@
++const broken = items
++  .filter(Boolean)
++  .map(String);
++const oneLine = items.filter(Boolean).map(String);
++const partly = z.string().min(1)
++  .max(5);
++const trailingDots = items.
++  filter(Boolean).
++  map(String);
++const count = items
++  .filter(Boolean)
++  .length;
++cy
++  .get(".ready")
++  .click();
++Object
++  .keys(x)
++  .map(f);
++load()
++  .then(done);
++this.server
++  .get("/")
++  .expect(200);
++const parenthesized = (
++  condition ? first : second
++).map(String);
++const optional = page
++  ?.locator("a")
++  ?.click();
++const lazy = () => items
++  .filter(Boolean)
++  .map(String);
++call(items
++  .filter(Boolean)
++  .map(String));
++const text = `${a
++  .b()
++  .c()}`;
++const commented = items
++  // why
++  .filter(Boolean)
++  .map(String);
++items[0]
++  .name
++  .trim();
+diff --git a/tests/format/js/method-chain-wrap/format.test.js b/tests/format/js/method-chain-wrap/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c06c8949888b09224a4ac62364c0c26392d0338a
+--- /dev/null
++++ b/tests/format/js/method-chain-wrap/format.test.js
+@@ -0,0 +1,4 @@
++runFormatTest(import.meta, ["babel", "flow", "typescript"]);
++runFormatTest(import.meta, ["babel", "flow", "typescript"], {
++  methodChainWrap: "preserve",
++});
+diff --git a/tests/format/scss/ignore-range/__snapshots__/format.test.js.snap b/tests/format/scss/ignore-range/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddcdd2cc5b621fa8c3435f7aa4e8104eb4bad4c3
+--- /dev/null
++++ b/tests/format/scss/ignore-range/__snapshots__/format.test.js.snap
+@@ -0,0 +1,47 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`range.scss format 1`] = `
++====================================options=====================================
++parsers: ["scss"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++a{color:red}
++
++// prettier-ignore-start
++.a   { color : red }
++.bbb { color : blue }
++// prettier-ignore-end
++
++b{
++  /* prettier-ignore-start */
++  color :  red;
++  margin:  0;
++  /* prettier-ignore-end */
++  top :  0 }
++/* prettier-ignore-start */
++c{color:red}
++
++=====================================output=====================================
++a {
++  color: red;
++}
++
++// prettier-ignore-start
++.a   { color : red }
++.bbb { color : blue }
++// prettier-ignore-end
++
++b {
++  /* prettier-ignore-start */
++  color :  red;
++  margin:  0;
++  /* prettier-ignore-end */
++  top: 0;
++}
++/* prettier-ignore-start */
++c {
++  color: red;
++}
++
++================================================================================
++`;
+diff --git a/tests/format/scss/ignore-range/format.test.js b/tests/format/scss/ignore-range/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..88aa93e6a77c0f42c6d61dcbe0e267a1904c7150
+--- /dev/null
++++ b/tests/format/scss/ignore-range/format.test.js
+@@ -0,0 +1 @@
++runFormatTest(import.meta, ["scss"]);
+diff --git a/tests/format/scss/ignore-range/range.scss b/tests/format/scss/ignore-range/range.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..454a6b5a2b283c81bafd775fb7534a3ac4a05c92
+--- /dev/null
++++ b/tests/format/scss/ignore-range/range.scss
+@@ -0,0 +1,15 @@
++a{color:red}
++
++// prettier-ignore-start
++.a   { color : red }
++.bbb { color : blue }
++// prettier-ignore-end
++
++b{
++  /* prettier-ignore-start */
++  color :  red;
++  margin:  0;
++  /* prettier-ignore-end */
++  top :  0 }
++/* prettier-ignore-start */
++c{color:red}
+diff --git a/tests/format/typescript/destructuring-wrap/__snapshots__/format.test.js.snap b/tests/format/typescript/destructuring-wrap/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd9ab123c9249624e374761ed2ed4793a70d6649
+--- /dev/null
++++ b/tests/format/typescript/destructuring-wrap/__snapshots__/format.test.js.snap
+@@ -0,0 +1,38 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`decorators.ts - {"destructuringWrap":"preserve"} format 1`] = `
++====================================options=====================================
++destructuringWrap: "preserve"
++parsers: ["typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++class Controller {
++  constructor(@Inject({ a: 1 }) {
++    a, b
++  }: Props) {}
++
++  method(@Body() { a, b }: Props) {}
++}
++const typed = ({
++  a, b
++}: Props): void => {};
++
++=====================================output=====================================
++class Controller {
++  constructor(
++    @Inject({ a: 1 })
++    {
++      a,
++      b,
++    }: Props,
++  ) {}
++
++  method(@Body() { a, b }: Props) {}
++}
++const typed = ({
++  a,
++  b,
++}: Props): void => {};
++
++================================================================================
++`;
+diff --git a/tests/format/typescript/destructuring-wrap/decorators.ts b/tests/format/typescript/destructuring-wrap/decorators.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e200ccaa13d415be5132a78c1c756e37fcc18958
+--- /dev/null
++++ b/tests/format/typescript/destructuring-wrap/decorators.ts
+@@ -0,0 +1,10 @@
++class Controller {
++  constructor(@Inject({ a: 1 }) {
++    a, b
++  }: Props) {}
++
++  method(@Body() { a, b }: Props) {}
++}
++const typed = ({
++  a, b
++}: Props): void => {};
+diff --git a/tests/format/typescript/destructuring-wrap/format.test.js b/tests/format/typescript/destructuring-wrap/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd387b209144cae9ffd91e3af4ff56d3f4215961
+--- /dev/null
++++ b/tests/format/typescript/destructuring-wrap/format.test.js
+@@ -0,0 +1 @@
++runFormatTest(import.meta, ["typescript"], { destructuringWrap: "preserve" });
+diff --git a/tests/format/typescript/ignore-range/__snapshots__/format.test.js.snap b/tests/format/typescript/ignore-range/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..b41b4cd4d4a3540400b10cb9232f5bcb31034072
+--- /dev/null
++++ b/tests/format/typescript/ignore-range/__snapshots__/format.test.js.snap
+@@ -0,0 +1,567 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`boundaries.ts - {"semi":false} format 1`] = `
++====================================options=====================================
++parsers: ["typescript"]
++semi: false
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++// The separators around a range, and ranges that cross a bracket
++
++a = [
++  // prettier-ignore-start
++  (1),   2,
++  // prettier-ignore-end
++  // after the range
++  3,
++];
++b = [
++  // prettier-ignore-start
++  1,   2
++  // prettier-ignore-end
++  , 3];
++c = // prettier-ignore-start
++  [1,   2,
++  // prettier-ignore-end
++  3];
++const [
++  // prettier-ignore-start
++  d  , e,
++  // prettier-ignore-end
++  ...rest] = c;
++first()
++// prettier-ignore-start
++second  ()
++// prettier-ignore-end
++;[1].map(third);
++// prettier-ignore-start
++class A  {}
++// prettier-ignore-end
++[1].map(third);
++fourth();
++// prettier-ignore-start
++[1].map( fifth );
++// prettier-ignore-end
++function last() {
++  // prettier-ignore-start
++  a  ();
++  b  ();
++  // prettier-ignore-end
++  // after the range, at the end of the block
++}
++
++=====================================output=====================================
++// The separators around a range, and ranges that cross a bracket
++
++a = [
++  // prettier-ignore-start
++  (1),   2,
++  // prettier-ignore-end
++  // after the range
++  3,
++]
++b = [
++  // prettier-ignore-start
++  1, 2,
++  // prettier-ignore-end
++  3,
++]
++c =
++  // prettier-ignore-start
++  [
++    1, 2,
++    // prettier-ignore-end
++    3,
++  ]
++const [
++  // prettier-ignore-start
++  d  , e,
++  // prettier-ignore-end
++  ...rest
++] = c
++first()
++// prettier-ignore-start
++second  ()
++// prettier-ignore-end
++;[1].map(third)
++// prettier-ignore-start
++class A  {}
++// prettier-ignore-end
++;[1].map(third)
++fourth()
++;// prettier-ignore-start
++[1].map( fifth );
++// prettier-ignore-end
++function last() {
++  // prettier-ignore-start
++  a  ();
++  b  ();
++  // prettier-ignore-end
++  // after the range, at the end of the block
++}
++
++================================================================================
++`;
++
++exports[`boundaries.ts format 1`] = `
++====================================options=====================================
++parsers: ["typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++// The separators around a range, and ranges that cross a bracket
++
++a = [
++  // prettier-ignore-start
++  (1),   2,
++  // prettier-ignore-end
++  // after the range
++  3,
++];
++b = [
++  // prettier-ignore-start
++  1,   2
++  // prettier-ignore-end
++  , 3];
++c = // prettier-ignore-start
++  [1,   2,
++  // prettier-ignore-end
++  3];
++const [
++  // prettier-ignore-start
++  d  , e,
++  // prettier-ignore-end
++  ...rest] = c;
++first()
++// prettier-ignore-start
++second  ()
++// prettier-ignore-end
++;[1].map(third);
++// prettier-ignore-start
++class A  {}
++// prettier-ignore-end
++[1].map(third);
++fourth();
++// prettier-ignore-start
++[1].map( fifth );
++// prettier-ignore-end
++function last() {
++  // prettier-ignore-start
++  a  ();
++  b  ();
++  // prettier-ignore-end
++  // after the range, at the end of the block
++}
++
++=====================================output=====================================
++// The separators around a range, and ranges that cross a bracket
++
++a = [
++  // prettier-ignore-start
++  (1),   2,
++  // prettier-ignore-end
++  // after the range
++  3,
++];
++b = [
++  // prettier-ignore-start
++  1, 2,
++  // prettier-ignore-end
++  3,
++];
++c =
++  // prettier-ignore-start
++  [
++    1, 2,
++    // prettier-ignore-end
++    3,
++  ];
++const [
++  // prettier-ignore-start
++  d  , e,
++  // prettier-ignore-end
++  ...rest
++] = c;
++first();
++// prettier-ignore-start
++second  ()
++// prettier-ignore-end
++;[1].map(third);
++// prettier-ignore-start
++class A  {}
++// prettier-ignore-end
++[1].map(third);
++fourth();
++// prettier-ignore-start
++[1].map( fifth );
++// prettier-ignore-end
++function last() {
++  // prettier-ignore-start
++  a  ();
++  b  ();
++  // prettier-ignore-end
++  // after the range, at the end of the block
++}
++
++================================================================================
++`;
++
++exports[`range.ts - {"semi":false} format 1`] = `
++====================================options=====================================
++parsers: ["typescript"]
++semi: false
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++const before   =  1;
++
++// prettier-ignore-start
++const matrix = [1,0,
++                0,1];
++
++  const same   = 2 // keep
++// prettier-ignore-end
++
++const after   =  1; // prettier-ignore-start
++const x   = 1;
++// prettier-ignore-end
++class A {
++  x   = 1;
++  // prettier-ignore-start
++  y   = 1;
++
++  z   = 1; // c
++  // prettier-ignore-end
++
++  w   = 1
++}
++const last = {
++  a:   1,
++  /* prettier-ignore-start */
++  b:   1, c:   2,
++  dd:  3
++  /* prettier-ignore-end */
++};
++const first = {
++  // prettier-ignore-start
++  b:   1, c:   2,
++  // prettier-ignore-end
++  d:   3 };
++const rows = [
++  // prettier-ignore-start
++  1, 0, 0,
++  0, 1, 0,
++  // prettier-ignore-end
++  5,   6
++];
++interface I {
++  // prettier-ignore-start
++  a:    string;
++  bbbb: number;
++  // prettier-ignore-end
++  c:    string }
++type T = {
++  a:    string;
++  // prettier-ignore-start
++  bbbb: number;
++  c:    string
++  // prettier-ignore-end
++}
++enum E {
++  // prettier-ignore-start
++  A   = 1,
++  BBB = 2,
++  // prettier-ignore-end
++}
++switch (x) {
++  // prettier-ignore-start
++  case 1:  a(); break;
++  case 22: b(); break;
++  // prettier-ignore-end
++  default:   c()
++}
++function body() {
++  // before the range
++  // prettier-ignore-start
++  a (  );
++  b (  )
++  // prettier-ignore-end
++}
++// prettier-ignore-end
++const   stray = 1;
++if (x) {
++  // prettier-ignore-start
++  const   crossing = 1;
++}
++// prettier-ignore-start
++const   noEnd = 1;
++
++=====================================output=====================================
++const before = 1
++
++// prettier-ignore-start
++const matrix = [1,0,
++                0,1];
++
++  const same   = 2 // keep
++// prettier-ignore-end
++
++const after = 1
++// prettier-ignore-start
++const x   = 1;
++// prettier-ignore-end
++class A {
++  x = 1
++  // prettier-ignore-start
++  y   = 1;
++
++  z   = 1; // c
++  // prettier-ignore-end
++
++  w = 1
++}
++const last = {
++  a: 1,
++  /* prettier-ignore-start */
++  b:   1, c:   2,
++  dd:  3
++  /* prettier-ignore-end */
++}
++const first = {
++  // prettier-ignore-start
++  b:   1, c:   2,
++  // prettier-ignore-end
++  d: 3,
++}
++const rows = [
++  // prettier-ignore-start
++  1, 0, 0,
++  0, 1, 0,
++  // prettier-ignore-end
++  5,
++  6,
++]
++interface I {
++  // prettier-ignore-start
++  a:    string;
++  bbbb: number;
++  // prettier-ignore-end
++  c: string
++}
++type T = {
++  a: string
++  // prettier-ignore-start
++  bbbb: number;
++  c:    string
++  // prettier-ignore-end
++}
++enum E {
++  // prettier-ignore-start
++  A   = 1,
++  BBB = 2,
++  // prettier-ignore-end
++}
++switch (x) {
++  // prettier-ignore-start
++  case 1:  a(); break;
++  case 22: b(); break;
++  // prettier-ignore-end
++  default:
++    c()
++}
++function body() {
++  // before the range
++  // prettier-ignore-start
++  a (  );
++  b (  )
++  // prettier-ignore-end
++}
++// prettier-ignore-end
++const stray = 1
++if (x) {
++  // prettier-ignore-start
++  const crossing = 1
++}
++// prettier-ignore-start
++const noEnd = 1
++
++================================================================================
++`;
++
++exports[`range.ts format 1`] = `
++====================================options=====================================
++parsers: ["typescript"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++const before   =  1;
++
++// prettier-ignore-start
++const matrix = [1,0,
++                0,1];
++
++  const same   = 2 // keep
++// prettier-ignore-end
++
++const after   =  1; // prettier-ignore-start
++const x   = 1;
++// prettier-ignore-end
++class A {
++  x   = 1;
++  // prettier-ignore-start
++  y   = 1;
++
++  z   = 1; // c
++  // prettier-ignore-end
++
++  w   = 1
++}
++const last = {
++  a:   1,
++  /* prettier-ignore-start */
++  b:   1, c:   2,
++  dd:  3
++  /* prettier-ignore-end */
++};
++const first = {
++  // prettier-ignore-start
++  b:   1, c:   2,
++  // prettier-ignore-end
++  d:   3 };
++const rows = [
++  // prettier-ignore-start
++  1, 0, 0,
++  0, 1, 0,
++  // prettier-ignore-end
++  5,   6
++];
++interface I {
++  // prettier-ignore-start
++  a:    string;
++  bbbb: number;
++  // prettier-ignore-end
++  c:    string }
++type T = {
++  a:    string;
++  // prettier-ignore-start
++  bbbb: number;
++  c:    string
++  // prettier-ignore-end
++}
++enum E {
++  // prettier-ignore-start
++  A   = 1,
++  BBB = 2,
++  // prettier-ignore-end
++}
++switch (x) {
++  // prettier-ignore-start
++  case 1:  a(); break;
++  case 22: b(); break;
++  // prettier-ignore-end
++  default:   c()
++}
++function body() {
++  // before the range
++  // prettier-ignore-start
++  a (  );
++  b (  )
++  // prettier-ignore-end
++}
++// prettier-ignore-end
++const   stray = 1;
++if (x) {
++  // prettier-ignore-start
++  const   crossing = 1;
++}
++// prettier-ignore-start
++const   noEnd = 1;
++
++=====================================output=====================================
++const before = 1;
++
++// prettier-ignore-start
++const matrix = [1,0,
++                0,1];
++
++  const same   = 2 // keep
++// prettier-ignore-end
++
++const after = 1;
++// prettier-ignore-start
++const x   = 1;
++// prettier-ignore-end
++class A {
++  x = 1;
++  // prettier-ignore-start
++  y   = 1;
++
++  z   = 1; // c
++  // prettier-ignore-end
++
++  w = 1;
++}
++const last = {
++  a: 1,
++  /* prettier-ignore-start */
++  b:   1, c:   2,
++  dd:  3
++  /* prettier-ignore-end */
++};
++const first = {
++  // prettier-ignore-start
++  b:   1, c:   2,
++  // prettier-ignore-end
++  d: 3,
++};
++const rows = [
++  // prettier-ignore-start
++  1, 0, 0,
++  0, 1, 0,
++  // prettier-ignore-end
++  5,
++  6,
++];
++interface I {
++  // prettier-ignore-start
++  a:    string;
++  bbbb: number;
++  // prettier-ignore-end
++  c: string;
++}
++type T = {
++  a: string;
++  // prettier-ignore-start
++  bbbb: number;
++  c:    string
++  // prettier-ignore-end
++};
++enum E {
++  // prettier-ignore-start
++  A   = 1,
++  BBB = 2,
++  // prettier-ignore-end
++}
++switch (x) {
++  // prettier-ignore-start
++  case 1:  a(); break;
++  case 22: b(); break;
++  // prettier-ignore-end
++  default:
++    c();
++}
++function body() {
++  // before the range
++  // prettier-ignore-start
++  a (  );
++  b (  )
++  // prettier-ignore-end
++}
++// prettier-ignore-end
++const stray = 1;
++if (x) {
++  // prettier-ignore-start
++  const crossing = 1;
++}
++// prettier-ignore-start
++const noEnd = 1;
++
++================================================================================
++`;
+diff --git a/tests/format/typescript/ignore-range/boundaries.ts b/tests/format/typescript/ignore-range/boundaries.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f5f23279bb2cde0b03021df7f7d7e0506d03258
+--- /dev/null
++++ b/tests/format/typescript/ignore-range/boundaries.ts
+@@ -0,0 +1,43 @@
++// The separators around a range, and ranges that cross a bracket
++
++a = [
++  // prettier-ignore-start
++  (1),   2,
++  // prettier-ignore-end
++  // after the range
++  3,
++];
++b = [
++  // prettier-ignore-start
++  1,   2
++  // prettier-ignore-end
++  , 3];
++c = // prettier-ignore-start
++  [1,   2,
++  // prettier-ignore-end
++  3];
++const [
++  // prettier-ignore-start
++  d  , e,
++  // prettier-ignore-end
++  ...rest] = c;
++first()
++// prettier-ignore-start
++second  ()
++// prettier-ignore-end
++;[1].map(third);
++// prettier-ignore-start
++class A  {}
++// prettier-ignore-end
++[1].map(third);
++fourth();
++// prettier-ignore-start
++[1].map( fifth );
++// prettier-ignore-end
++function last() {
++  // prettier-ignore-start
++  a  ();
++  b  ();
++  // prettier-ignore-end
++  // after the range, at the end of the block
++}
+diff --git a/tests/format/typescript/ignore-range/format.test.js b/tests/format/typescript/ignore-range/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca21c10853c1031862de809efb1d82e018e582ad
+--- /dev/null
++++ b/tests/format/typescript/ignore-range/format.test.js
+@@ -0,0 +1,2 @@
++runFormatTest(import.meta, ["typescript"]);
++runFormatTest(import.meta, ["typescript"], { semi: false });
+diff --git a/tests/format/typescript/ignore-range/range.ts b/tests/format/typescript/ignore-range/range.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..40d039e00669125dd21ac3af14cdf7359fc921d2
+--- /dev/null
++++ b/tests/format/typescript/ignore-range/range.ts
+@@ -0,0 +1,82 @@
++const before   =  1;
++
++// prettier-ignore-start
++const matrix = [1,0,
++                0,1];
++
++  const same   = 2 // keep
++// prettier-ignore-end
++
++const after   =  1; // prettier-ignore-start
++const x   = 1;
++// prettier-ignore-end
++class A {
++  x   = 1;
++  // prettier-ignore-start
++  y   = 1;
++
++  z   = 1; // c
++  // prettier-ignore-end
++
++  w   = 1
++}
++const last = {
++  a:   1,
++  /* prettier-ignore-start */
++  b:   1, c:   2,
++  dd:  3
++  /* prettier-ignore-end */
++};
++const first = {
++  // prettier-ignore-start
++  b:   1, c:   2,
++  // prettier-ignore-end
++  d:   3 };
++const rows = [
++  // prettier-ignore-start
++  1, 0, 0,
++  0, 1, 0,
++  // prettier-ignore-end
++  5,   6
++];
++interface I {
++  // prettier-ignore-start
++  a:    string;
++  bbbb: number;
++  // prettier-ignore-end
++  c:    string }
++type T = {
++  a:    string;
++  // prettier-ignore-start
++  bbbb: number;
++  c:    string
++  // prettier-ignore-end
++}
++enum E {
++  // prettier-ignore-start
++  A   = 1,
++  BBB = 2,
++  // prettier-ignore-end
++}
++switch (x) {
++  // prettier-ignore-start
++  case 1:  a(); break;
++  case 22: b(); break;
++  // prettier-ignore-end
++  default:   c()
++}
++function body() {
++  // before the range
++  // prettier-ignore-start
++  a (  );
++  b (  )
++  // prettier-ignore-end
++}
++// prettier-ignore-end
++const   stray = 1;
++if (x) {
++  // prettier-ignore-start
++  const   crossing = 1;
++}
++// prettier-ignore-start
++const   noEnd = 1;
+diff --git a/tests/format/vue/void-tag-slash/__snapshots__/format.test.js.snap b/tests/format/vue/void-tag-slash/__snapshots__/format.test.js.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..2056bf3cbbb781881bd025598de564dddbd2b4c6
+--- /dev/null
++++ b/tests/format/vue/void-tag-slash/__snapshots__/format.test.js.snap
+@@ -0,0 +1,25 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`void.vue - {"voidTagSlash":false} format 1`] = `
++====================================options=====================================
++parsers: ["vue"]
++voidTagSlash: false
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++<template><div><Link /><link rel="a"><br/><Foo/>
++<!-- prettier-ignore-start -->
++<i   >a</i><br/>
++<!-- prettier-ignore-end --></div></template>
++
++=====================================output=====================================
++<template>
++  <div>
++    <Link /><link rel="a"><br><Foo />
++    <!-- prettier-ignore-start -->
++<i   >a</i><br/>
++<!-- prettier-ignore-end -->
++  </div>
++</template>
++
++================================================================================
++`;
+diff --git a/tests/format/vue/void-tag-slash/format.test.js b/tests/format/vue/void-tag-slash/format.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e27431bf85ba8d685baacfaec5abc67abf946c6
+--- /dev/null
++++ b/tests/format/vue/void-tag-slash/format.test.js
+@@ -0,0 +1 @@
++runFormatTest(import.meta, ["vue"], { voidTagSlash: false });
+diff --git a/tests/format/vue/void-tag-slash/void.vue b/tests/format/vue/void-tag-slash/void.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..222fb5c3310febe3eacdb065f0251a268586c33c
+--- /dev/null
++++ b/tests/format/vue/void-tag-slash/void.vue
+@@ -0,0 +1,4 @@
++<template><div><Link /><link rel="a"><br/><Foo/>
++<!-- prettier-ignore-start -->
++<i   >a</i><br/>
++<!-- prettier-ignore-end --></div></template>
+diff --git a/tests/integration/__tests__/__snapshots__/early-exit.js.snap b/tests/integration/__tests__/__snapshots__/early-exit.js.snap
+index e7d3ca2b51395e90abdd3e7df0fb8436af6ecf9d..e06add7a1d646dc20ce8a952e57e36289e8ca678 100644
+--- a/tests/integration/__tests__/__snapshots__/early-exit.js.snap
++++ b/tests/integration/__tests__/__snapshots__/early-exit.js.snap
+@@ -47,6 +47,9 @@ Format options:
+   --bracket-same-line      Put > of opening tags on the last line instead of on a new line.
+                            Defaults to false.
+   --no-bracket-spacing     Do not print spaces between brackets.
++  --destructuring-wrap <collapse|preserve>
++                           How to wrap object destructuring patterns.
++                           Defaults to collapse.
+   --embedded-language-formatting <auto|off>
+                            Control how Prettier formats quoted code embedded in the file.
+                            Defaults to auto.
+@@ -63,6 +66,9 @@ Format options:
+                            Defaults to css.
+   --jsx-single-quote       Use single quotes in JSX.
+                            Defaults to false.
++  --method-chain-wrap <auto|preserve>
++                           How to wrap chains of method calls.
++                           Defaults to auto.
+   --object-wrap <preserve|collapse>
+                            How to wrap object literals.
+                            Defaults to preserve.
+@@ -89,6 +95,7 @@ Format options:
+                            Defaults to all.
+   --use-tabs               Indent with tabs instead of spaces.
+                            Defaults to false.
++  --no-void-tag-slash      Do not print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br>\`.
+   --vue-indent-script-and-style
+                            Indent script and style tags in Vue files.
+                            Defaults to false.
+@@ -223,6 +230,9 @@ Format options:
+   --bracket-same-line      Put > of opening tags on the last line instead of on a new line.
+                            Defaults to false.
+   --no-bracket-spacing     Do not print spaces between brackets.
++  --destructuring-wrap <collapse|preserve>
++                           How to wrap object destructuring patterns.
++                           Defaults to collapse.
+   --embedded-language-formatting <auto|off>
+                            Control how Prettier formats quoted code embedded in the file.
+                            Defaults to auto.
+@@ -239,6 +249,9 @@ Format options:
+                            Defaults to css.
+   --jsx-single-quote       Use single quotes in JSX.
+                            Defaults to false.
++  --method-chain-wrap <auto|preserve>
++                           How to wrap chains of method calls.
++                           Defaults to auto.
+   --object-wrap <preserve|collapse>
+                            How to wrap object literals.
+                            Defaults to preserve.
+@@ -265,6 +278,7 @@ Format options:
+                            Defaults to all.
+   --use-tabs               Indent with tabs instead of spaces.
+                            Defaults to false.
++  --no-void-tag-slash      Do not print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br>\`.
+   --vue-indent-script-and-style
+                            Indent script and style tags in Vue files.
+                            Defaults to false.
+diff --git a/tests/integration/__tests__/__snapshots__/help-options.js.snap b/tests/integration/__tests__/__snapshots__/help-options.js.snap
+index 9583deb52cacfe07a696be13e9368b7129c40f8b..c7f2dc4ddcddcb2d5e0738e446aefc015400c2d8 100644
+--- a/tests/integration/__tests__/__snapshots__/help-options.js.snap
++++ b/tests/integration/__tests__/__snapshots__/help-options.js.snap
+@@ -154,6 +154,23 @@ Default: -1",
+ }
+ `;
+ 
++exports[`show detailed usage with --help destructuring-wrap  1`] = `
++{
++  "stderr": "",
++  "stdout": "--destructuring-wrap <collapse|preserve>
++
++  How to wrap object destructuring patterns.
++
++Valid options:
++
++  collapse   Fit to a single line when possible.
++  preserve   Keep as multi-line, if there is a newline between the opening brace and first property.
++
++Default: collapse",
++  "write": [],
++}
++`;
++
+ exports[`show detailed usage with --help editorconfig  1`] = `
+ {
+   "stderr": "",
+@@ -360,6 +377,23 @@ Default: log",
+ }
+ `;
+ 
++exports[`show detailed usage with --help method-chain-wrap  1`] = `
++{
++  "stderr": "",
++  "stdout": "--method-chain-wrap <auto|preserve>
++
++  How to wrap chains of method calls.
++
++Valid options:
++
++  auto       Decide by the number of calls, their arguments and the print width.
++  preserve   Keep as multi-line, if there is a newline before one of the calls.
++
++Default: auto",
++  "write": [],
++}
++`;
++
+ exports[`show detailed usage with --help no-bracket-spacing  1`] = `
+ {
+   "stderr": "",
+@@ -430,6 +464,16 @@ exports[`show detailed usage with --help no-semi  1`] = `
+ }
+ `;
+ 
++exports[`show detailed usage with --help no-void-tag-slash  1`] = `
++{
++  "stderr": "",
++  "stdout": "--no-void-tag-slash
++
++  Do not print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br>\`.",
++  "write": [],
++}
++`;
++
+ exports[`show detailed usage with --help object-wrap  1`] = `
+ {
+   "stderr": "",
+@@ -691,6 +735,18 @@ exports[`show detailed usage with --help version  1`] = `
+ }
+ `;
+ 
++exports[`show detailed usage with --help void-tag-slash  1`] = `
++{
++  "stderr": "",
++  "stdout": "--void-tag-slash
++
++  Print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br />\`.
++
++Default: true",
++  "write": [],
++}
++`;
++
+ exports[`show detailed usage with --help vue-indent-script-and-style  1`] = `
+ {
+   "stderr": "",
+diff --git a/tests/integration/__tests__/__snapshots__/plugin-options-string.js.snap b/tests/integration/__tests__/__snapshots__/plugin-options-string.js.snap
+index f42f4d934404b6506dc7dfab4293227ede509da6..4c4a183d09bc69bbdc8f0ed41dc95654d07d8fc9 100644
+--- a/tests/integration/__tests__/__snapshots__/plugin-options-string.js.snap
++++ b/tests/integration/__tests__/__snapshots__/plugin-options-string.js.snap
+@@ -16,7 +16,7 @@ exports[`show external options with \`--help\` 1`] = `
+ "===================================================================
+ --- Without plugin
+ +++ With plugin
+-@@ -28,17 +28,19 @@
++@@ -31,8 +31,10 @@
+                             Where to print operators when binary expressions wrap lines.
+                             Defaults to end.
+    --no-experimental-ternaries
+@@ -27,7 +27,8 @@ exports[`show external options with \`--help\` 1`] = `
+                             How to handle whitespaces in HTML.
+                             Defaults to css.
+    --jsx-single-quote       Use single quotes in JSX.
+-                            Defaults to false.
++@@ -42,9 +44,9 @@
++                            Defaults to auto.
+    --object-wrap <preserve|collapse>
+                             How to wrap object literals.
+                             Defaults to preserve.
+diff --git a/tests/integration/__tests__/__snapshots__/plugin-options.js.snap b/tests/integration/__tests__/__snapshots__/plugin-options.js.snap
+index 31da9ddb31557580639dd64b5d6f394c5d8bca2d..482a5f6beb83c38c67bbc560d861b04325951105 100644
+--- a/tests/integration/__tests__/__snapshots__/plugin-options.js.snap
++++ b/tests/integration/__tests__/__snapshots__/plugin-options.js.snap
+@@ -60,7 +60,7 @@ exports[`show external options with \`--help\` 1`] = `
+ "===================================================================
+ --- Without plugin
+ +++ With plugin
+-@@ -28,17 +28,19 @@
++@@ -31,8 +31,10 @@
+                             Where to print operators when binary expressions wrap lines.
+                             Defaults to end.
+    --no-experimental-ternaries
+@@ -71,7 +71,8 @@ exports[`show external options with \`--help\` 1`] = `
+                             How to handle whitespaces in HTML.
+                             Defaults to css.
+    --jsx-single-quote       Use single quotes in JSX.
+-                            Defaults to false.
++@@ -42,9 +44,9 @@
++                            Defaults to auto.
+    --object-wrap <preserve|collapse>
+                             How to wrap object literals.
+                             Defaults to preserve.
+diff --git a/tests/integration/__tests__/__snapshots__/schema.js.snap b/tests/integration/__tests__/__snapshots__/schema.js.snap
+index 9b6c351abd5e5ecc2251ad94715da9454f03ebde..e350ce1ec9a024be3d6077d6772bafa3d90f9631 100644
+--- a/tests/integration/__tests__/__snapshots__/schema.js.snap
++++ b/tests/integration/__tests__/__snapshots__/schema.js.snap
+@@ -41,6 +41,20 @@ exports[`schema 1`] = `
+           "description": "Print (to stderr) where a cursor at the given position would move to after formatting.",
+           "type": "integer",
+         },
++        "destructuringWrap": {
++          "default": "collapse",
++          "description": "How to wrap object destructuring patterns.",
++          "oneOf": [
++            {
++              "const": "collapse",
++              "description": "Fit to a single line when possible.",
++            },
++            {
++              "const": "preserve",
++              "description": "Keep as multi-line, if there is a newline between the opening brace and first property.",
++            },
++          ],
++        },
+         "embeddedLanguageFormatting": {
+           "default": "auto",
+           "description": "Control how Prettier formats quoted code embedded in the file.",
+@@ -130,6 +144,20 @@ exports[`schema 1`] = `
+           "description": "Use single quotes in JSX.",
+           "type": "boolean",
+         },
++        "methodChainWrap": {
++          "default": "auto",
++          "description": "How to wrap chains of method calls.",
++          "oneOf": [
++            {
++              "const": "auto",
++              "description": "Decide by the number of calls, their arguments and the print width.",
++            },
++            {
++              "const": "preserve",
++              "description": "Keep as multi-line, if there is a newline before one of the calls.",
++            },
++          ],
++        },
+         "objectWrap": {
+           "default": "preserve",
+           "description": "How to wrap object literals.",
+@@ -363,6 +391,11 @@ The range will extend backwards to the start of the first line containing the se
+           "description": "Indent with tabs instead of spaces.",
+           "type": "boolean",
+         },
++        "voidTagSlash": {
++          "default": true,
++          "description": "Print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br />\`.",
++          "type": "boolean",
++        },
+         "vueIndentScriptAndStyle": {
+           "default": false,
+           "description": "Indent script and style tags in Vue files.",
+diff --git a/tests/integration/__tests__/__snapshots__/support-info.js.snap b/tests/integration/__tests__/__snapshots__/support-info.js.snap
+index a968d91fa5eba4339f940865bc1d78b9ffcac43f..04f3b48b836d9a9e068729aa6095139849afde64 100644
+--- a/tests/integration/__tests__/__snapshots__/support-info.js.snap
++++ b/tests/integration/__tests__/__snapshots__/support-info.js.snap
+@@ -119,6 +119,14 @@ exports[`API getSupportInfo() 1`] = `
+       },
+       "type": "int",
+     },
++    "destructuringWrap": {
++      "choices": [
++        "collapse",
++        "preserve",
++      ],
++      "default": "collapse",
++      "type": "choice",
++    },
+     "embeddedLanguageFormatting": {
+       "choices": [
+         "auto",
+@@ -170,6 +178,14 @@ exports[`API getSupportInfo() 1`] = `
+       "default": false,
+       "type": "boolean",
+     },
++    "methodChainWrap": {
++      "choices": [
++        "auto",
++        "preserve",
++      ],
++      "default": "auto",
++      "type": "choice",
++    },
+     "objectWrap": {
+       "choices": [
+         "preserve",
+@@ -296,6 +312,10 @@ exports[`API getSupportInfo() 1`] = `
+       "default": false,
+       "type": "boolean",
+     },
++    "voidTagSlash": {
++      "default": true,
++      "type": "boolean",
++    },
+     "vueIndentScriptAndStyle": {
+       "default": false,
+       "type": "boolean",
+@@ -848,6 +868,24 @@ exports[`CLI --support-info  1`] = `
+       "range": { "end": null, "start": -1, "step": 1 },
+       "type": "int"
+     },
++    {
++      "category": "JavaScript",
++      "choices": [
++        {
++          "description": "Fit to a single line when possible.",
++          "value": "collapse"
++        },
++        {
++          "description": "Keep as multi-line, if there is a newline between the opening brace and first property.",
++          "value": "preserve"
++        }
++      ],
++      "default": "collapse",
++      "description": "How to wrap object destructuring patterns.",
++      "name": "destructuringWrap",
++      "pluginDefaults": {},
++      "type": "choice"
++    },
+     {
+       "category": "Global",
+       "choices": [
+@@ -964,6 +1002,24 @@ exports[`CLI --support-info  1`] = `
+       "pluginDefaults": {},
+       "type": "boolean"
+     },
++    {
++      "category": "JavaScript",
++      "choices": [
++        {
++          "description": "Decide by the number of calls, their arguments and the print width.",
++          "value": "auto"
++        },
++        {
++          "description": "Keep as multi-line, if there is a newline before one of the calls.",
++          "value": "preserve"
++        }
++      ],
++      "default": "auto",
++      "description": "How to wrap chains of method calls.",
++      "name": "methodChainWrap",
++      "pluginDefaults": {},
++      "type": "choice"
++    },
+     {
+       "category": "Common",
+       "choices": [
+@@ -1159,6 +1215,15 @@ exports[`CLI --support-info  1`] = `
+       "pluginDefaults": {},
+       "type": "boolean"
+     },
++    {
++      "category": "Common",
++      "default": true,
++      "description": "Print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br />\`.",
++      "name": "voidTagSlash",
++      "oppositeDescription": "Do not print a slash at the end of void tags in HTML, Vue and Angular. Example: \`<br>\`.",
++      "pluginDefaults": {},
++      "type": "boolean"
++    },
+     {
+       "category": "HTML",
+       "default": false,

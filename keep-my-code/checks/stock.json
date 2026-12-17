@@ -1,0 +1,10 @@
+{
+ "chains": "const names = users.filter(Boolean).map(String);\nconst oneLine = users.filter(Boolean).map(String);\nconst count = users.filter(Boolean).length;\ncy.get(\".ready\").click();\nconst Age = z.number().min(18);\nload().then(done);\nconst picked = (\n  someVeryLongConditionName ? theFirstListOfThings : theSecondListOfThings\n).map(String);\n",
+ "patterns": "const { name, age } = props;\nconst { city } = props;\nconst Row = memo(({ name, age }) => {\n  return name;\n});\n",
+ "html": "<p>one<br />two</p>\n<input type=\"text\" disabled />\n<svg><path d=\"M0 0\" /></svg>\n",
+ "vue": "<template>\n  <p>one<br />two</p>\n  <input type=\"text\" disabled />\n  <svg><path d=\"M0 0\" /></svg>\n</template>\n<script>\nconst { name, age } = props;\nconst { city } = props;\nconst Row = memo(({ name, age }) => {\n  return name;\n});\n</script>\n",
+ "more": "switch (a) {\n  case 1:\n    b();\n    break;\n  default:\n    c();\n}\nenum E {\n  A,\n  B,\n}\ninterface I {\n  a: string;\n  b(): void;\n}\nconst m = [\n    [1, 0],\n    [0, 1],\n  ],\n  n = [1, 2, 3];\n// prettier-ignore\nconst   kept   = 1;\nconst f = async ({ a, b: { c } }, ...rest) => {\n  await page.locator(\"x\").click();\n  wrapper.find(\"SomeSelector\").prop(\"children\")(0).should.equal(1);\n};\n",
+ "moreOptions": "switch (a) {\n  case 1:\n    b()\n    break\n  default:\n    c()\n}\nenum E {\n  A,\n  B,\n}\ninterface I {\n  a: string\n  b(): void\n}\nconst m = [\n    [1, 0],\n    [0, 1],\n  ],\n  n = [1, 2, 3]\n// prettier-ignore\nconst   kept   = 1\nconst f = async ({ a, b: { c } }, ...rest) => {\n  await page.locator('x').click()\n  wrapper\n    .find('SomeSelector')\n    .prop('children')(0)\n    .should.equal(1)\n}\n",
+ "css": "a {\n  color: red;\n} /* x */\n/* prettier-ignore */\nb   {top:0}\nc {\n  top: 0;\n}\n",
+ "markdown": "# a\n\n<!-- prettier-ignore-start -->\n| a | b |\n|-|-|\n<!-- prettier-ignore-end -->\n\n```js\na = 1;\n```\n"
+}
