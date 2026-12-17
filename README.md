@@ -9,6 +9,13 @@
 
 ![The same code through Prettier and through the mod: method chains, destructuring, void tags and an ignored range stay as they were written](images/keep-my-code.gif)
 
+| Request | Votes | Open since | In `.prettierrc` |
+|---|---|---|---|
+| [No slash in void tags](https://github.com/prettier/prettier/issues/5246): `<br>` | 410 | 2018 | `"voidTagSlash": false` |
+| [Ignore a range of lines](https://github.com/prettier/prettier/issues/5287) in JavaScript, TypeScript, CSS and HTML | 363 | 2018 | nothing to set |
+| [Keep method chains on several lines](https://github.com/prettier/prettier/issues/7884) | 339 | 2020 | `"methodChainWrap": "preserve"` |
+| [Keep destructuring on several lines](https://github.com/prettier/prettier/issues/2550) | 288 | 2017 | `"destructuringWrap": "preserve"` |
+
 **Try it now, nothing to install:** download [`prettier-keep-my-code.html`](https://github.com/modjolt/prettier-keep-my-code/releases/latest/download/prettier-keep-my-code.html) (4 MB) and open it in your browser. Paste your own code and see Prettier's result and this one next to each other. Your code stays on your computer.
 
 **Or use it in your project**, in place of the `prettier` you have:
@@ -18,13 +25,6 @@ npm i -D "prettier@https://github.com/modjolt/prettier-keep-my-code/releases/dow
 ```
 
 One change to [Prettier](https://github.com/prettier/prettier) **3.10.3** for four open requests (votes counted on 2026-12-17):
-
-| Request | Votes | Open since | In `.prettierrc` |
-|---|---|---|---|
-| [No slash in void tags](https://github.com/prettier/prettier/issues/5246): `<br>` | 410 | 2018 | `"voidTagSlash": false` |
-| [Ignore a range of lines](https://github.com/prettier/prettier/issues/5287) in JavaScript, TypeScript, CSS and HTML | 363 | 2018 | nothing to set |
-| [Keep method chains on several lines](https://github.com/prettier/prettier/issues/7884) | 339 | 2020 | `"methodChainWrap": "preserve"` |
-| [Keep destructuring on several lines](https://github.com/prettier/prettier/issues/2550) | 288 | 2017 | `"destructuringWrap": "preserve"` |
 
 Without these settings and comments, the output is the same as Prettier's.
 
