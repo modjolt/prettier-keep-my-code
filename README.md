@@ -5,8 +5,6 @@
 
 **Official ModJolt mod.** Not endorsed by the Prettier project.
 
-**Runs on macOS.** Not tried on Linux yet.
-
 ![The same code through Prettier and through the mod: method chains, destructuring, void tags and an ignored range stay as they were written](images/keep-my-code.gif)
 
 | Request | Votes | Open since | In `.prettierrc` |
@@ -31,6 +29,8 @@ Without these settings and comments, the output is the same as Prettier's.
 **Asked for in** [prettier #5246](https://github.com/prettier/prettier/issues/5246), [prettier #5287](https://github.com/prettier/prettier/issues/5287), [prettier #7884](https://github.com/prettier/prettier/issues/7884) ([our answer](https://github.com/prettier/prettier/issues/7884#issuecomment-7802404359)), [prettier #2550](https://github.com/prettier/prettier/issues/2550).
 
 ## Install
+
+**Runs on macOS.** Not tried on Linux yet.
 
 **1.** Once, in Claude Code:
 
