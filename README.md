@@ -26,7 +26,7 @@ One change to [Prettier](https://github.com/prettier/prettier) **3.10.3** for fo
 
 Without these settings and comments, the output is the same as Prettier's.
 
-**Asked for in** [prettier #5246](https://github.com/prettier/prettier/issues/5246), [prettier #5287](https://github.com/prettier/prettier/issues/5287), [prettier #7884](https://github.com/prettier/prettier/issues/7884) ([our answer](https://github.com/prettier/prettier/issues/7884#issuecomment-7802404359)), [prettier #2550](https://github.com/prettier/prettier/issues/2550).
+**Asked for in** [prettier #5246](https://github.com/prettier/prettier/issues/5246) ([our answer](https://github.com/prettier/prettier/issues/5246#issuecomment-7823545160)), [prettier #5287](https://github.com/prettier/prettier/issues/5287), [prettier #7884](https://github.com/prettier/prettier/issues/7884) ([our answer](https://github.com/prettier/prettier/issues/7884#issuecomment-7802404359)), [prettier #2550](https://github.com/prettier/prettier/issues/2550).
 
 ## Install
 
