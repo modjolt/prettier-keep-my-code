@@ -14,7 +14,7 @@
 **Or use it in your project**, in place of the `prettier` you have:
 
 ```bash
-npm i -D "prettier@https://github.com/modjolt/prettier-keep-my-code/releases/latest/download/prettier.tgz"
+npm i -D "prettier@https://github.com/modjolt/prettier-keep-my-code/releases/download/3.10.3-1/prettier.tgz"
 ```
 
 One change to [Prettier](https://github.com/prettier/prettier) **3.10.3** for four open requests (votes counted on 2026-12-17):
@@ -83,7 +83,7 @@ node scripts/build/build.js
 
 The result is `dist/prettier`.
 
-**Tests.** The checks run the built `prettier` command with a `.prettierrc`, twice on every example, because a second run must change nothing. Each of the five abilities fails in plain Prettier 3.10.3 and works with the mod. Without the new settings, 7,280 files gave the same result as the official package, character for character. Ranges were also put at about 9,300 random places in JavaScript, TypeScript and CSS code, to see that the program stays the same; this found mistakes, which are fixed. Prettier's own tests give the same result as without the mod.
+**Tests.** The checks run the built `prettier` command with a `.prettierrc`, twice on every example, because a second run must change nothing. Each of the five proofs fails in plain Prettier 3.10.3 and works with the mod. Without the new settings, 7,280 files gave the same result as the official package, character for character. Ranges were also put at about 9,300 random places in JavaScript, TypeScript and CSS code, to see that the program stays the same; this found mistakes, which are fixed. Prettier's own tests give the same result as without the mod.
 
 **Create.** Ask Claude to extend this mod and keep these checks. That stays on your machine until you share it.
 
